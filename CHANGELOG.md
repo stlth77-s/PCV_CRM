@@ -1,5 +1,11 @@
 # What's new
 
+## 1.9
+
+- New kind of site rule: Shortest RV, so a short trailer can't take a long site.
+- One rule can cover a block of sites: every site of a length (such as all 42 ft or more sites), a list of site numbers (1-20, 45), or both, with exceptions. Change it once and every site follows.
+- A rule's page lists the sites it covers and the stays already booked that it affects.
+
 ## 1.8
 
 - Site and lot maintenance: report a problem on a campsite, a storage lot or one storage space (branch in the way, broken sprinkler, power pedestal and more), then work it on a board. A map shows which sites have problems.

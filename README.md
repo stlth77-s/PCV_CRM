@@ -83,6 +83,8 @@ One a day goes in `data/backups`, and 30 are kept. Administrators can also downl
 
 A rule set to "Block the booking" takes the site off the list for guests and front desk staff when the RV breaks it. Managers still see the site, marked, and can book it with a reason. If the RV's type or slide-outs aren't known, staff are told to ask, and online guests aren't offered the site. Only managers can add, change or remove rules.
 
+A rule can cover one site or a block: tick site lengths, type site numbers like `1-20, 45`, or both, and list any exceptions. A block by length follows the site records, so a site whose length is changed joins or leaves it by itself.
+
 RVs already in the database have no slide-outs recorded until someone fills them in.
 
 ## Colors and side menu
@@ -131,4 +133,4 @@ Add an empty `__init__.py`. For a custom screen, set `js=True` and add `ui.js` w
 
 ## Tests
 
-`python tests/test_rules.py` runs 261 checks on a throwaway database. `python tests/test_updater.py` runs 23 more on the updater.
+`python tests/test_rules.py` runs 291 checks on a throwaway database. `python tests/test_updater.py` runs 23 more on the updater.

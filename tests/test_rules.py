@@ -348,6 +348,33 @@ ok(not q["rules"] and any("28 ft" in x for x in q["notes"]), "tell staff only")
 post(f"/api/t/site_rules/{r1}", dict(show_guests=False), 200, c, "put")
 s = next(x for x in pub.get("/api/availability?arrive=2027-03-09&depart=2027-03-11&length=20&kind=Motorhome&slides=None").json["sites"] if x["number"] == "136")
 ok(s["notes"] == [], "private reasons stay private")
+# ---- shortest RV, and one rule for a block of sites
+big = sorted((s for s in c.get("/api/t/sites").json["rows"] if s["longer_ok"]), key=lambda s: int(s["number"]))
+ok(len(big) == 39, len(big))
+B = dict(rule="Shortest RV", block_ft=["42 ft or more"], min_ft=30, reason="For long RVs")
+post("/api/t/site_rules", B, 403, desk)
+for bad in (dict(min_ft=None), dict(site_id=g1), dict(block_ft=[]), dict(block_ft=[], block_sites="20-1"), dict(block_ft=[], block_sites="a-b"), dict(block_ft=[], block_sites="399-402"), dict(block_sites="1")):
+    post("/api/t/site_rules", {**B, **bad}, 400)
+r9 = post("/api/t/site_rules", B)["id"]
+ok((row("site_rules", r9)["covers"], row("site_rules", r9)["summary"]) == ("All 42 ft or more sites", "No RVs under 30 ft"), row("site_rules", r9))
+of = lambda i: next(x["sites"] for x in c.get("/api/grounds/rules").json["rows"] if x["id"] == i)
+ok(set(of(r9)) == {s["id"] for s in big}, "covers every 42+ site")
+g0, gl = big[0]["id"], big[-1]
+ok(K(g0, rv_length=24)["rules"] and not K(g0, rv_length=30)["rules"] and not K(g2, rv_length=24, rv_slides="None")["rules"], "24 ft kept off 42+ only")
+post("/api/reservations", {**W(g0, rv_length=24), "arrive": "2027-06-21", "depart": "2027-06-23"}, 400, desk)
+two = on("length=24&kind=Travel%20trailer&slides=None")
+ok(two and not two & {s["number"] for s in big} and not on("") & {s["number"] for s in big} and on("length=36&kind=Motorhome&slides=None") & {s["number"] for s in big}, "online")
+post(f"/api/t/site_rules/{r9}", dict(block_skip=gl["number"]), 200, c, "put")
+ok(len(of(r9)) == 38 and not K(gl["id"], rv_length=24)["rules"], "left out")
+post(f"/api/t/sites/{g2}", dict(max_length=42, longer_ok=True), 200, c, "put")
+ok(g2 in of(r9), "a site made longer joins the block")
+post(f"/api/t/sites/{g2}", dict(max_length=28, longer_ok=False), 200, c, "put")
+rn = post("/api/t/site_rules", dict(rule="No slide-outs", block_sites="1-3, 7"))["id"]
+ok(of(rn) == [S[n] for n in ("1", "2", "3", "7")] and row("site_rules", rn)["covers"] == "Sites 1-3, 7", "by number")
+ok(c.get(f"/api/grounds/conflicts?rule_id={rn}").json["rows"] == [], "conflicts for one rule")
+post(f"/api/t/site_rules/{r9}", dict(status="Off"), 200, c, "put")
+ok(not K(g0, rv_length=24)["rules"], "off")
+
 # ---- the made-up database: every lot has cameras, and removing samples leaves the rest alone
 import starter
 with db.write() as con:

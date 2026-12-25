@@ -17,7 +17,54 @@ PROBLEMS = ["Tree or branch in the way", "Too tight to back in", "Too narrow for
             "Pad not level", "Road or gravel", "Drainage", "Fence or gate", "Lighting", "Camera", "Weeds and trimming", "Trash", "Pests", "Other"]
 STEPS = ["Reported", "Scheduled", "In progress", "Waiting for parts", "Can't be fixed", "Site rule added", "Done", "Cancelled"]
 OVER = ("Site rule added", "Done", "Cancelled")
-KINDS = ["Longest RV", "No slide-outs", "Not for these RVs", "Note"]
+KINDS = ["Longest RV", "Shortest RV", "No slide-outs", "Not for these RVs", "Note"]
+
+LENGTHS = ["24 ft", "28 ft", "30 ft", "35 ft", "40 ft", "42 ft or more"]
+BLOCK = ("block_ft", "block_sites", "block_skip")
+
+
+# ---------- which sites a rule covers
+def numbers(text):
+    """'1-20, 45' as a set of site numbers."""
+    out = set()
+    for part in (text or "").replace(";", ",").replace("\u2013", "-").replace(" to ", "-").split(","):
+        part = "".join(part.split())
+        a, dash, b = part.partition("-")
+        if dash and a.isdigit() and b.isdigit():
+            if int(b) < int(a) or int(b) - int(a) > 5000:
+                raise Problem(f"Check the site numbers: {part}.")
+            out |= {str(n) for n in range(int(a), int(b) + 1)}
+        elif dash:
+            raise Problem(f"Check the site numbers: {part}. Write them like 1-20, 45.")
+        elif part:
+            out.add(part)
+    return out
+
+
+def size(site):
+    return "42 ft or more" if site["longer_ok"] or (site["max_length"] or 0) >= 42 else f"{site['max_length'] or 0:g} ft"
+
+
+def covered(rule, sites):
+    """The sites a rule is for. Worked out each time, so a site whose length is changed later moves in or out by itself."""
+    if rule["site_id"]:
+        return [s for s in sites if s["id"] == rule["site_id"]]
+    ft, only, skip = {x for x in (rule["block_ft"] or "").split(", ") if x}, numbers(rule["block_sites"]), numbers(rule["block_skip"])
+    if not (ft or only):
+        return []
+    return [s for s in sites if (not ft or size(s) in ft) and (not only or s["number"] in only) and s["number"] not in skip]
+
+
+def covers(rule, con):
+    if rule["site_id"]:
+        return f"Site {db.val(con, 'SELECT number FROM sites WHERE id=?', (rule['site_id'],))}"
+    ft, only = (rule["block_ft"] or "").replace(", ", " and "), (rule["block_sites"] or "").strip()
+    text = f"All {ft} sites" + (f" in {only}" if only else "") if ft else f"Sites {only}"
+    return text + (f", except {rule['block_skip'].strip()}" if (rule["block_skip"] or "").strip() else "")
+
+
+def all_sites(con):
+    return db.rows(con, "SELECT id, number, max_length, longer_ok FROM sites ORDER BY CAST(number AS INTEGER), number")
 
 
 # ---------- rules
@@ -33,6 +80,8 @@ def describe(rule):
     side = {"Driver side": " on the driver side", "Passenger side": " on the passenger side"}.get(rule["slide_side"], "")
     if r == "Longest RV":
         return f"No {who(rule)} over {rule['max_ft']:g} ft"
+    if r == "Shortest RV":
+        return f"No {who(rule)} under {rule['min_ft']:g} ft"
     if r == "No slide-outs":
         return f"No slide-outs{side}" + (f" for {who(rule)}" if rule["rv_types"] else "")
     if r == "Not for these RVs":
@@ -50,10 +99,10 @@ def verdict(rule, rv):
     fits = True if not types else None if not rv.get("kind") else rv["kind"] in types
     if fits is False:
         return False
-    if rule["rule"] == "Longest RV":
+    if rule["rule"] in ("Longest RV", "Shortest RV"):
         if not rv.get("length"):
             return None
-        return False if rv["length"] <= rule["max_ft"] else fits
+        return False if (rv["length"] <= rule["max_ft"] if rule["rule"] == "Longest RV" else rv["length"] >= rule["min_ft"]) else fits
     if rule["rule"] == "No slide-outs":
         s = rv.get("slides")
         if s == "None":
@@ -68,10 +117,13 @@ def on():
 
 
 def active_rules(con, site_id=None):
+    """Every active rule by site id, with rules for a block of sites spread over the sites they cover."""
     out = {}
     if on():
-        for r in db.rows(con, "SELECT * FROM site_rules WHERE status='Active'" + (" AND site_id=?" if site_id else ""), (site_id,) if site_id else ()):
-            out.setdefault(r["site_id"], []).append(r)
+        sites = [s for s in all_sites(con) if not site_id or s["id"] == site_id]
+        for r in db.rows(con, "SELECT * FROM site_rules WHERE status='Active'"):
+            for s in covered(r, sites):
+                out.setdefault(s["id"], []).append(r)
     return out
 
 
@@ -107,14 +159,27 @@ def screen_sites(con, sites, rv, online):
 def before_rule(con, row, old):
     if has_app_context() and g.get("user") and not auth.is_manager():
         raise Problem("Only a manager can change site rules, because they affect bookings. Mark the problem \"Can't be fixed\" and a manager will see it.", 403)
-    now = {**{k: None for k in ("rv_types", "max_ft", "slide_side", "reason")}, **(old or {}), **row}
+    now = {**{k: None for k in ("rv_types", "max_ft", "min_ft", "slide_side", "reason", "site_id", *BLOCK)}, **(old or {}), **row}
+    if now["rule"] == "Shortest RV" and not (now["min_ft"] and now["min_ft"] > 0):
+        raise Problem("Enter the shortest length allowed.")
+    block = any((now[k] or "").strip() for k in BLOCK)
+    if now["site_id"] and block:
+        raise Problem("Pick one site or a block of sites, not both.")
+    if not now["site_id"]:
+        sites = all_sites(con)
+        gone = (numbers(now["block_sites"]) | numbers(now["block_skip"])) - {s["number"] for s in sites}
+        if gone:
+            few = sorted(gone, key=lambda n: (len(n), n))[:5]
+            raise Problem(f"There's no site {', '.join(few)}{' and more' if len(gone) > 5 else ''}.")
+        if not covered(now, sites):
+            raise Problem("No site matches that. Check the lengths and site numbers." if now["block_ft"] or now["block_sites"] else "Pick the site, or choose a block of sites by length or number.")
     if now["rule"] == "Longest RV" and not (now["max_ft"] and now["max_ft"] > 0):
         raise Problem("Enter the longest length allowed.")
     if now["rule"] == "Not for these RVs" and not now["rv_types"]:
         raise Problem("Pick which RVs can't use the site.")
     if now["rule"] == "Note" and not now["reason"]:
         raise Problem("Write the note under Reason.")
-    row["summary"] = describe(now)
+    row["summary"], row["covers"] = describe(now), covers(now, con)
 
 
 def after_rule(con, row, old, user):
@@ -204,17 +269,32 @@ def sample(con):
               dict(site_id=S(298), rule="No slide-outs", slide_side="Either side", reason="Narrow site"),
               dict(site_id=S(350), rule="Not for these RVs", rv_types="Fifth wheel, Toy hauler, Motorhome", reason="Curved site on the corner"),
               dict(site_id=S(174), rule="Note", reason="Back in from the ocean side"),
-              dict(site_id=S(5), rule="Note", reason="Low branches along the creek")):
-        r = {**dict(rv_types=None, max_ft=None, slide_side=None, effect="Block the booking", show_guests=1, status="Active"), **r}
-        db.insert(con, "site_rules", {**r, "summary": describe(r)})
+              dict(site_id=S(5), rule="Note", reason="Low branches along the creek"),
+              dict(rule="Shortest RV", block_ft="42 ft or more", min_ft=30, reason="Keeps the longest sites for long RVs")):
+        r = {**dict(site_id=None, block_ft=None, block_sites=None, block_skip=None, rv_types=None, max_ft=None, min_ft=None, slide_side=None, effect="Block the booking", show_guests=1, status="Active"), **r}
+        db.insert(con, "site_rules", {**r, "summary": describe(r), "covers": covers(r, con)})
+
+
+def migrate(con):
+    for r in db.rows(con, "SELECT * FROM site_rules WHERE covers IS NULL"):
+        db.update(con, "site_rules", r["id"], {"covers": covers(r, con)})
 
 
 def register(bp):
+    @bp.get("/api/grounds/rules")
+    @auth.staff_only
+    def rule_sites():
+        """Active rules with the sites each one covers."""
+        with db.read() as con:
+            sites = all_sites(con)
+            return jsonify(rows=[{**r, "sites": [s["id"] for s in covered(r, sites)]} for r in db.rows(con, "SELECT * FROM site_rules WHERE status='Active' ORDER BY id")])
+
     @bp.get("/api/grounds/conflicts")
     @auth.staff_only
     def conflicts():
         """Stays already booked that a site rule or a closed site gets in the way of."""
-        out, rules = [], active_rules(con := db.connect())
+        """?rule_id= looks at one rule only."""
+        out, rules, only = [], active_rules(con := db.connect()), request.args.get("rule_id", 0, int)
         try:
             for r in db.rows(con, """SELECT r.id, r.conf_no, r.arrive, r.depart, r.site_id, r.rv_length, r.rv_kind, r.rv_slides, a.name, a.phone, s.number, s.status site_status,
                     t.kind t_kind, t.slides t_slides, t.length t_length FROM reservations r JOIN sites s ON s.id=r.site_id JOIN accounts a ON a.id=r.account_id LEFT JOIN trailers t ON t.id=r.trailer_id
@@ -222,8 +302,8 @@ def register(bp):
                 if request.args.get("site_id", 0, int) not in (0, r["site_id"]):
                     continue
                 rv = dict(kind=r["rv_kind"] or r["t_kind"], slides=r["rv_slides"] or r["t_slides"], length=r["rv_length"] or r["t_length"])
-                why = check(con, dict(id=r["site_id"], number=r["number"]), rv, False, rules.get(r["site_id"], []))[0]
-                if r["site_status"] != "Open":
+                why = check(con, dict(id=r["site_id"], number=r["number"]), rv, False, [x for x in rules.get(r["site_id"], []) if only in (0, x["id"])])[0]
+                if r["site_status"] != "Open" and not only:
                     why = [f"Site {r['number']} is {r['site_status'].lower()}."] + why
                 if why:
                     out.append({**{k: r[k] for k in ("id", "conf_no", "arrive", "depart", "name", "phone", "number")}, "why": why})
@@ -243,7 +323,7 @@ def register(bp):
 
 
 MODULE = dict(
-    key="grounds", label="Site and lot maintenance", order=55, requires=["reservations", "storage"], write=["Front desk", "Storage yard"], js=True,
+    key="grounds", label="Site and lot maintenance", order=55, requires=["reservations", "storage"], write=["Front desk", "Storage yard"], js=True, migrate=migrate,
     tables=[
         table("grounds_jobs", "Site or lot problem", "Site and lot maintenance", [
             F("site_id", "Site", "ref", ref="sites", list=True), F("lot_id", "Storage lot", "ref", ref="lots", list=True),
@@ -261,15 +341,20 @@ MODULE = dict(
         ], title="title", sort="IFNULL(due,'9999'), id DESC", before_save=before_job, after_save=after_job, before_delete=lambda con, old: reopen(con, old, "deleted"),
             board=dict(field="status", cards=["site_id", "lot_id", "spot", "kind", "priority", "due", "vendor_id"], hide_old="completed")),
         table("site_rules", "Site rule", "Site rules", [
-            F("site_id", "Site", "ref", ref="sites", required=True, list=True), F("summary", "Rule", readonly=True, list=True),
+            F("covers", "Sites", readonly=True, list=True), F("summary", "Rule", readonly=True, list=True),
+            F("site_id", "One site", "ref", ref="sites", help="Or leave blank and pick a block of sites"),
+            F("block_ft", "Every site of this length", "multi", options=LENGTHS),
+            F("block_sites", "These site numbers", help="Like 1-20, 45. With lengths ticked, both have to match."),
+            F("block_skip", "Except these sites", help="Leaves sites out of the block"),
             F("rule", "Kind of rule", "select", options=KINDS, default="Longest RV", required=True),
             F("rv_types", "Applies to", "multi", options=["Any pull trailer"] + RV_TYPES, help="None ticked means every RV"),
-            F("max_ft", "Longest allowed (ft)", "num", help="For a length rule"),
+            F("max_ft", "Longest allowed (ft)", "num", help="For a longest RV rule"),
+            F("min_ft", "Shortest allowed (ft)", "num", help="For a shortest RV rule"),
             F("slide_side", "Slide-outs on", "select", options=["Either side", "Driver side", "Passenger side"], help="For a slide-out rule. Sides are as you sit in the driver's seat."),
             F("reason", "Reason", list=True), F("effect", "What it does", "select", options=["Block the booking", "Just tell staff"], default="Block the booking", list=True),
             F("show_guests", "Show the reason to guests online", "bool", default=1), F("status", "Status", "select", options=["Active", "Off"], default="Active", list=True),
             F("job_id", "Came from", "ref", ref="grounds_jobs"),
-        ], title="summary", sort="site_id, id", before_save=before_rule, after_save=after_rule, before_delete=lambda con, old: before_rule(con, {}, old)),
+        ], title="summary", sort="site_id IS NOT NULL, site_id, id", before_save=before_rule, after_save=after_rule, before_delete=lambda con, old: before_rule(con, {}, old)),
     ],
     nav=[
         dict(group="Grounds", label="Sites and lots", page="p/grounds"),
