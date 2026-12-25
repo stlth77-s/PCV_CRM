@@ -1,0 +1,40 @@
+# TrueNAS: Apps > Discover Apps > three-dot menu > Install via YAML. App name: pcvcrm (lowercase).
+# Paste this in as it is. The app downloads itself from GitHub the first time it starts.
+# After that, update it from the gear button inside the CRM.
+services:
+  pcvcrm:
+    image: python:3.12-slim
+    restart: unless-stopped
+    environment:
+      TZ: America/Los_Angeles
+      PCV_DATA: /data
+      PYTHONDONTWRITEBYTECODE: "1"
+    ports:
+      - "8790:8790"   # staff CRM, home or office network only
+      - "8791:8791"   # online booking
+    volumes:
+      - pcvapp:/app
+      - pcvdata:/data
+      - pcvenv:/venv
+    command:
+      - sh
+      - -c
+      - |
+        set -e
+        if [ ! -f /app/server.py ]; then
+          echo "Downloading the CRM from GitHub..."
+          python -c "
+        import io, os, shutil, urllib.request, zipfile
+        b = urllib.request.urlopen('https://codeload.github.com/stlth77-s/PCV_CRM/zip/refs/heads/main', timeout=120).read()
+        zipfile.ZipFile(io.BytesIO(b)).extractall('/tmp/pcv')
+        top = os.path.join('/tmp/pcv', os.listdir('/tmp/pcv')[0])
+        shutil.copytree(top, '/app', dirs_exist_ok=True)
+        "
+        fi
+        [ -x /venv/bin/python ] || python -m venv /venv
+        /venv/bin/pip install -q -r /app/requirements.txt
+        exec /venv/bin/python /app/server.py
+volumes:
+  pcvapp:
+  pcvdata:
+  pcvenv:

@@ -1,0 +1,10 @@
+data/
+venv/
+__pycache__/
+*.db
+*.db-wal
+*.db-shm
+*.key
+*.token
+*.new
+.write-test
