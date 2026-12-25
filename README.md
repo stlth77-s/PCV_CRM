@@ -59,6 +59,8 @@ The reader looks for common names for the plate, time and camera, but it hasn't 
 
 **Sample cameras.** A database made with the sample box ticked comes with an entrance and an exit camera at each lot, one at the resort entrance, and two years of made-up reads and pictures. They're marked as samples everywhere, only ever attach to the made-up RVs (plates starting SMP), and come off with **Remove sample reads** on the Camera reads page.
 
+**Sample photos and video** are drawn in the browser by `static/camview.js`, not filmed, and say SAMPLE on them. Flock's plate readers are reported to take still photos only; live and recorded video come from a separate video camera (its Condor line). For in/out video like the demo, plan on a plate reader and a video camera at each gate, and ask Flock for current products and prices. When a real read arrives with `https` photo or video links, they show in the same place. A camera's **Live view link** opens its feed from the Camera feeds page.
+
 A read counts as movement, resets the sitting clock, and raises an alert if no tow or pickup was planned within a day or the RV came home to the wrong lot. Alerts stay until someone marks them reviewed. Plates that don't belong to an RV on file are never saved. A trailer's plate is on the back, so aim cameras to catch it.
 
 California regulates plate readers (Civil Code 1798.90.5 and following), including a posted usage and privacy policy and access records. The CRM logs who opens the activity page. Have the resort's attorney review the rest before cameras go live.
@@ -121,4 +123,4 @@ Add an empty `__init__.py`. For a custom screen, set `js=True` and add `ui.js` w
 
 ## Tests
 
-`python tests/test_rules.py` runs 207 checks on a throwaway database. `python tests/test_updater.py` runs 23 more on the updater.
+`python tests/test_rules.py` runs 208 checks on a throwaway database. `python tests/test_updater.py` runs 23 more on the updater.

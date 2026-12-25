@@ -155,6 +155,9 @@ other = next(i for i in lots.values() if i != home)
 cam2 = post("/api/t/cameras", dict(name="Far gate", outside_id="FAR", lot_id=other, direction="Arriving"))["id"]
 ok(p.post("/hooks/plate", json=dict(plate="ABC123", timestamp="2026-11-02T18:00:00Z", deviceId="FAR", confidence=0.97), headers=K).json["results"] == ["recorded"], "far")
 e = next(x for x in c.get(f"/api/activity/rv/{rv}").json["rows"] if x["camera"] == "Far gate")
+p.post("/hooks/plate", json=dict(plate="ABC123", timestamp="2026-10-02T18:00:00Z", deviceId="FAR", videoUrl="https://example.com/a.mp4", imageUrl="javascript:alert(1)"), headers=K)
+v = next(x for x in c.get(f"/api/activity/rv/{rv}").json["rows"] if x["at"].startswith("2026-10-02"))
+ok(v["video"] == "https://example.com/a.mp4" and v["image"] is None, "only https links are kept")
 ok("Belongs at" in e["detail"] and e["unplanned"] == 1 and e["confidence"] == 97, e)
 n = care()["moves_12m"]
 p.post("/hooks/plate", json=dict(plate="ABC123", timestamp="2026-11-02T23:00:00Z", deviceId="CAM9"), headers=K)

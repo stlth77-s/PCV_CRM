@@ -20,6 +20,7 @@ NAMES = {
     "at": {"timestamp", "capturedat", "readat", "eventtime", "detectedat", "capturetime", "time", "createdat"},
     "camera": {"deviceid", "cameraid", "devicename", "cameraname", "networkid", "camera", "device"},
     "confidence": {"confidence", "plateconfidence", "ocrconfidence", "score"},
+    "video": {"videourl", "video", "videolink", "clipurl"},
     "image": {"imageurl", "image", "imagelink", "photourl"},
 }
 
@@ -59,7 +60,7 @@ def local_time(v):
         return db.now()
 
 
-def record_read(con, plate, at, camera, image=None, confidence=None, sample=0):
+def record_read(con, plate, at, camera, image=None, confidence=None, sample=0, video=None):
     """Returns what happened, in a word."""
     plate = "".join(c for c in (plate or "").upper() if c.isalnum())
     if not plate:
@@ -89,7 +90,8 @@ def record_read(con, plate, at, camera, image=None, confidence=None, sample=0):
         sure = None
     db.insert(con, "trailer_events", dict(trailer_id=t["id"], at=at, source="Camera", confidence=sure, sample=sample, kind=(cam or {}).get("direction") or "Seen", camera_id=cam["id"] if cam else None,
                                           detail=detail, counts=1, unplanned=0 if planned and not wrong else 1,
-                                          image=image if str(image or "").startswith("https://") else None))
+                                          image=image if str(image or "").startswith("https://") else None,
+                                          video=video if str(video or "").startswith("https://") else None))
     return "recorded"
 
 
@@ -107,7 +109,7 @@ def plate_hook():
     out = []
     with db.write() as con:
         for it in items[:500]:
-            out.append(record_read(con, dig(it, "plate"), local_time(dig(it, "at")), dig(it, "camera"), dig(it, "image"), dig(it, "confidence")))
+            out.append(record_read(con, dig(it, "plate"), local_time(dig(it, "at")), dig(it, "camera"), dig(it, "image"), dig(it, "confidence"), video=dig(it, "video")))
     return jsonify(results=out)
 
 
@@ -122,8 +124,8 @@ def register(bp):
             keep = db.setting(con, "camera_keep_days")
             con.execute("DELETE FROM trailer_events WHERE source='Camera' AND at<?", (str(db.today() - timedelta(keep)),))
         with db.read() as con:
-            rs = db.rows(con, """SELECT e.*, t.year, t.make, t.model, t.plate, a.name owner FROM trailer_events e JOIN trailers t ON t.id=e.trailer_id
-                                 JOIN accounts a ON a.id=t.account_id ORDER BY e.at DESC LIMIT 300""")
+            rs = db.rows(con, """SELECT e.*, t.year, t.make, t.model, t.kind rvkind, t.plate, a.name owner, c.name camera FROM trailer_events e JOIN trailers t ON t.id=e.trailer_id
+                                 JOIN accounts a ON a.id=t.account_id LEFT JOIN cameras c ON c.id=e.camera_id ORDER BY e.at DESC LIMIT 300""")
             return jsonify(events=rs, rvs=overview(con, "care" not in g.disabled, True), on=db.setting(con, "camera_on"), cameras=db.val(con, "SELECT COUNT(*) FROM cameras"),
                            dropped=int(db.val(con, "SELECT value FROM settings WHERE key='camera_dropped'") or 0),
                            limits=[db.setting(con, k) for k in ("idle_watch", "idle_alert", "idle_serious")])
@@ -137,9 +139,9 @@ def register(bp):
             db.log(con, g.user["username"], "viewed camera reads", "trailer_events")
         with db.read() as con:
             q = f"SUM(e.at>='{t - timedelta(6)}') week, SUM(e.at>='{t - timedelta(29)}') month, SUM(e.at>='{t}') today, MAX(e.at) last"
-            cams = db.rows(con, f"""SELECT c.id, c.name, c.direction, c.status, c.outside_id, c.lot_id, l.name lot, {q} FROM cameras c LEFT JOIN lots l ON l.id=c.lot_id
+            cams = db.rows(con, f"""SELECT c.id, c.name, c.direction, c.status, c.feed, c.outside_id, c.lot_id, l.name lot, {q} FROM cameras c LEFT JOIN lots l ON l.id=c.lot_id
                                     LEFT JOIN trailer_events e ON e.camera_id=c.id AND e.source='Camera' GROUP BY c.id ORDER BY l.sort, c.name DESC""")
-            reads = db.rows(con, """SELECT e.id, e.trailer_id, e.at, e.kind, e.detail, e.camera_id, e.unplanned, e.reviewed, e.notes, e.confidence, e.seen_as, e.sample, e.image,
+            reads = db.rows(con, """SELECT e.id, e.trailer_id, e.at, e.kind, e.detail, e.camera_id, e.unplanned, e.reviewed, e.notes, e.confidence, e.seen_as, e.sample, e.image, e.video, c.name camera,
                                     t.year, t.make, t.model, t.kind rvkind, t.plate, a.name owner, c.lot_id FROM trailer_events e JOIN trailers t ON t.id=e.trailer_id
                                     JOIN accounts a ON a.id=t.account_id LEFT JOIN cameras c ON c.id=e.camera_id WHERE e.source='Camera' AND e.at>=? ORDER BY e.at DESC LIMIT 4000""", (str(t - timedelta(59)),))
             return jsonify(cameras=cams, reads=reads, on=db.setting(con, "camera_on"), sample=db.val(con, "SELECT COUNT(*) FROM trailer_events WHERE sample=1"),
@@ -149,7 +151,7 @@ def register(bp):
     @staff_only
     def rv_history(tid):
         with db.read() as con:
-            return jsonify(rows=db.rows(con, """SELECT e.id, e.at, e.source, e.kind, e.detail, e.unplanned, e.reviewed, e.counts, e.confidence, e.seen_as, e.sample, e.image, c.name camera
+            return jsonify(rows=db.rows(con, """SELECT e.id, e.at, e.source, e.kind, e.detail, e.unplanned, e.reviewed, e.counts, e.confidence, e.seen_as, e.sample, e.image, e.video, e.notes, e.camera_id, c.name camera
                 FROM trailer_events e LEFT JOIN cameras c ON c.id=e.camera_id WHERE e.trailer_id=? ORDER BY e.at DESC LIMIT 1000""", (tid,)))
 
     @bp.post("/api/activity/sample")
@@ -199,7 +201,8 @@ MODULE = dict(
             F("name", "Name", required=True, list=True), F("outside_id", "Camera ID in Flock", list=True, help="Exactly as the camera system sends it"),
             F("lot_id", "Storage lot", "ref", ref="lots", list=True),
             F("direction", "A read here means", "select", options=["Arriving", "Leaving", "Seen"], default="Seen", list=True),
-            F("status", "Status", "select", options=["Planned", "Live", "Offline", "Sample"], default="Planned", list=True), F("notes", "Notes", "long"),
+            F("status", "Status", "select", options=["Planned", "Live", "Offline", "Sample"], default="Planned", list=True),
+            F("feed", "Live view link", help="From the camera system, starting with https://"), F("notes", "Notes", "long"),
         ], sort="name"),
         table("trailer_events", "Activity", "Activity log", [
             F("at", "When", "datetime", readonly=True, list=True), F("trailer_id", "RV", "ref", ref="trailers", readonly=True, list=True),
@@ -207,7 +210,7 @@ MODULE = dict(
             F("detail", "Detail", readonly=True, list=True), F("camera_id", "Camera", "ref", ref="cameras", readonly=True),
             F("counts", "Counts as use", "bool", readonly=True), F("unplanned", "Not on the tow board", "bool", readonly=True, list=True),
             F("seen_as", "What the camera saw", readonly=True), F("confidence", "Plate match %", "num", readonly=True),
-            F("image", "Photo link", readonly=True), F("sample", "Made-up sample", "bool", readonly=True), F("reviewed", "Reviewed", "bool", list=True), F("notes", "Review note", list=True),
+            F("image", "Photo link", readonly=True), F("video", "Video link", readonly=True), F("sample", "Made-up sample", "bool", readonly=True), F("reviewed", "Reviewed", "bool", list=True), F("notes", "Review note", list=True),
         ], title="kind || ' ' || at", sort="at DESC", no_create=True, no_delete="The activity log can't be deleted by hand."),
     ],
     settings=[
@@ -221,6 +224,7 @@ MODULE = dict(
     nav=[
         dict(group="Trailer care", label="Activity tracker", page="p/activity"),
         dict(group="Trailer care", label="Camera reads", page="p/cameras"),
+        dict(group="Trailer care", label="Camera feeds", page="p/feeds"),
         dict(group="Setup", label="Camera list", page="t/cameras"),
     ],
 )

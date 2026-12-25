@@ -1,5 +1,11 @@
 # What's new
 
+## 1.7
+
+- Camera feeds page: a looping sample video from every camera, with one large view.
+- Every sample read has a photo that opens a 10-second video of that RV going in or out, plus a close-up of the plate. Videos can be saved as a file.
+- Photo and video links that come with real reads open the same way.
+
 ## 1.6
 
 - Camera reads page: every camera, the pictures, reads by day, and anything that moved without being scheduled.
