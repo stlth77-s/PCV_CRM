@@ -22,7 +22,7 @@ if __name__ == "__main__" and not os.environ.get("PCV_CHILD"):
 
 from flask import Blueprint, Flask, Response, g, jsonify, request, send_file, send_from_directory, session  # noqa: E402
 
-from core import auth, crud, db, updater  # noqa: E402
+from core import auth, crud, db, looks, updater  # noqa: E402
 from core.registry import MODULES, SETTINGS, TABLES, Problem, add_module  # noqa: E402
 
 VERSION = updater.version()
@@ -45,6 +45,7 @@ def load_modules():
                 raise SystemExit(f"Module '{m['key']}' needs the '{r}' module, which isn't in the modules folder.")
     db.migrate()
     with db.write() as con:
+        looks.migrate(con)
         for m in MODULES.values():
             if m.get("migrate"):
                 m["migrate"](con)
@@ -146,10 +147,11 @@ def make_staff_app():
         with db.read() as con:
             fresh = not db.val(con, "SELECT 1 FROM users LIMIT 1")
             name = db.setting(con, "resort_name")
+            every, mine = looks.in_use(con, 0), looks.in_use(con, g.user["id"]) if g.user else {}
         if not g.user:
-            return jsonify(user=None, first_run=fresh, resort=name)
+            return jsonify(user=None, first_run=fresh, resort=name, look=dict(colors=every["colors"]))
         ts, ms = crud.meta()
-        return jsonify(user=g.user, tables=ts, modules=ms, resort=name, version=VERSION, today=db.today().isoformat(), manager=auth.is_manager(),
+        return jsonify(user=g.user, tables=ts, modules=ms, resort=name, look={k: mine.get(k) or every[k] for k in looks.KINDS}, version=VERSION, today=db.today().isoformat(), manager=auth.is_manager(),
                        portal_port=int(os.environ.get("PCV_PORTAL_PORT", 8791)))
 
     @api.post("/api/setup")
@@ -342,6 +344,7 @@ def make_staff_app():
         os.remove(tmp)
         return send_file(io.BytesIO(data), as_attachment=True, download_name=f"pcv-backup-{db.today()}.db")
 
+    looks.register(api)
     app.register_blueprint(api)
     return app
 

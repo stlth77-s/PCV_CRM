@@ -1,5 +1,12 @@
 # What's new
 
+## 1.5
+
+- The version number shows under the logo.
+- Colors: 13 sample schemes, or make your own. Change any color, or build a whole scheme from three. It warns about colors that are hard to read.
+- Side menu: rename and move pages, add and remove headings, and turn any heading or group of pages into a flyout. Five sample layouts are included.
+- Both can be just for you or for everyone, saved to a library, and exported or imported.
+
 ## 1.4
 
 - A gear button in the top bar opens settings, your account and updates.

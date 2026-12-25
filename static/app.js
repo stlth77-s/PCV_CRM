@@ -337,13 +337,11 @@ P.page('updates', async (box, params) => {
 
 /* ---------- frame ---------- */
 function frame() {
-  const m = P.me, order = ['Desk', 'Reservations', 'People', 'Shareholders', 'RV storage', 'Trailer care', 'Setup'], gs = {};
-  for (const x of m.modules) for (const n of x.nav) (gs[n.group] ||= []).push(n);
-  if (gs.Desk) gs.Desk.sort((a, b) => (b.page === 'p/today') - (a.page === 'p/today'));
-  const names = [...order.filter(g => gs[g]), ...Object.keys(gs).filter(g => !order.includes(g))];
-  put($('#root'), html`<div id="app"><nav id="side" aria-label="Main"><a class="brand" href="#/p/today"><img src="${LOGO}" alt="${m.resort}"></a>${names.map(g => html`<h3>${g}</h3>${gs[g].map(n => n.page === 'portal' ? html`<a href="${m.portal_url || `//${location.hostname}:${m.portal_port}/`}" target="_blank" rel="noopener">${n.label} ↗</a>` : html`<a href="#/${n.page}">${n.label}</a>`)}`)}</nav>
+  const m = P.me;
+  put($('#root'), html`<div id="app"><nav id="side" aria-label="Main"><a class="brand" href="#/p/today"><img src="${LOGO}" alt="${m.resort}"></a><div class="ver">Version ${m.version}</div><div id="nav"></div></nav>
     <div id="main"><header id="top"><button class="btn" id="menu" aria-label="Menu">☰</button><button class="btn" id="back" aria-label="Back to the previous page"><span aria-hidden="true">←</span><span class="hide-s">Back</span></button><div class="find"><input type="search" id="find" placeholder="Search people, RVs, plates, reservations" aria-label="Search everything" autocomplete="off"></div>
       ${T('reservations') && T('reservations').can_write ? html`<button class="btn go" data-do="newres"><span aria-hidden="true">+</span><span class="hide-s">New reservation</span></button>` : ''}<button class="btn" id="gear" aria-label="Settings"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 2.5h3.4l.5 2.7 1.9.8 2.3-1.6 2.4 2.4-1.6 2.3.8 1.9 2.7.5v3.4l-2.7.5-.8 1.9 1.6 2.3-2.4 2.4-2.3-1.6-1.9.8-.5 2.7h-3.4l-.5-2.7-1.9-.8-2.3 1.6-2.4-2.4 1.6-2.3-.8-1.9-2.7-.5v-3.4l2.7-.5.8-1.9-1.6-2.3 2.4-2.4 2.3 1.6 1.9-.8z" transform="translate(.6 -.4) scale(.95)"/><circle cx="12" cy="12" r="3.3"/></svg></button></header><img id="plogo" src="${LOGO}" alt=""><main id="page"></main></div></div>`);
+  P.drawMenu();
   const nr = $('[data-do=newres]'); if (nr) nr.setAttribute('aria-label', 'New reservation');
   $('#back').onclick = goBack;
   $('#menu').onclick = e => { e.stopPropagation(); $('#app').classList.toggle('open'); };
@@ -352,10 +350,9 @@ function frame() {
   $('#gear').onclick = () => {
     const L = (h, a, b) => html`<li><a href="#/${h}" data-x>${a}</a><span class="small soft">${b}</span></li>`;
     P.dialog(html`<div class="in"><h2>Settings</h2><ul class="list">${admin ? html`<li><a href="#/p/updates" data-x>Updates</a>${P.newer ? P.pill('Version ' + P.newer + ' is ready', 'info') : html`<span class="small soft">Version ${m.version}</span>`}</li>` : ''}
-      ${m.manager ? html`${L('p/settings', 'Settings and rules', admin ? 'Rules, fees, taxes, modules, backup' : 'Rules, fees and taxes')}${L('p/audit', 'Change history', 'Who changed what')}` : ''}${admin ? L('p/users', 'Staff logins', 'People and roles') : ''}${m.user.role !== 'Read only' ? L('p/import', 'Import', 'Bring in a spreadsheet') : ''}</ul>
-      <h2 style="margin-top:18px">${m.user.name || m.user.username}</h2><p class="soft">${m.user.role}${admin ? '' : ' · version ' + m.version}</p><div class="bar"><button class="btn" id="th">Switch to ${document.documentElement.dataset.theme === 'night' ? 'day' : 'night'} colors</button><button class="btn" id="pw">Change password</button><button class="btn" id="so">Sign out</button></div><div class="acts"><button class="btn" data-do="close">Close</button></div></div>`);
+      ${m.manager ? html`${L('p/settings', 'Settings and rules', admin ? 'Rules, fees, taxes, modules, backup' : 'Rules, fees and taxes')}${L('p/audit', 'Change history', 'Who changed what')}` : ''}${admin ? L('p/users', 'Staff logins', 'People and roles') : ''}${m.user.role !== 'Read only' ? L('p/import', 'Import', 'Bring in a spreadsheet') : ''}${L('p/colors', 'Colors', 'Samples, or make your own')}${L('p/menu', 'Side menu', 'Rename, move and group pages')}</ul>
+      <h2 style="margin-top:18px">${m.user.name || m.user.username}</h2><p class="soft">${m.user.role}${admin ? '' : ' · version ' + m.version}</p><div class="bar"><button class="btn" id="pw">Change password</button><button class="btn" id="so">Sign out</button></div><div class="acts"><button class="btn" data-do="close">Close</button></div></div>`);
     $$('[data-x]', dlg).forEach(a => a.addEventListener('click', () => P.close()));
-    $('#th').onclick = () => { const n = document.documentElement.dataset.theme === 'night' ? 'coast' : 'night'; document.documentElement.dataset.theme = n; try { localStorage.pcvTheme = n; } catch (e) {} P.close(); };
     $('#so').onclick = async () => { await P.api('/api/logout', {}); location.reload(); };
     $('#pw').onclick = () => P.ask('Change password', [{ name: 'old', label: 'Current password', type: 'password' }, { name: 'new', label: 'New password', type: 'password', help: 'At least 10 characters' }], {}, async v => { await P.api('/api/password', v); P.toast('Password changed'); });
   };
@@ -381,7 +378,7 @@ async function render() {
   if (render.last != null) keep();
   at = place();
   const my = ++turn, box = document.createElement('div'), pg = $('#page'), [path, qs] = (location.hash.slice(2) || 'p/today').split('?'), a = path.split('/'), params = new URLSearchParams(qs || '');
-  $$('#side a').forEach(x => x.classList.toggle('on', x.getAttribute('href') === '#/' + path + (qs ? '?' + qs : '')));
+  P.markMenu(); P.leaveLooks(path);
   try {
     if (a[0] === 't') await listPage(box, a[1], params); else if (a[0] === 'r') await recordPage(box, a[1], +a[2]); else if (a[0] === 'b') await boardPage(box, a[1]);
     else if (P.pages[a[1]]) await P.pages[a[1]](box, params, a.slice(2)); else put(box, html`<div class="card empty">That page isn't available.</div>`);
@@ -390,7 +387,7 @@ async function render() {
   render.last = location.hash; const k = kept[at];
   pg.replaceChildren(box); if (k && k.hash === location.hash) { recall(box, k); scrollTo(0, k.y); } else scrollTo(0, 0);
   $('#back').disabled = at === 0 && path === 'p/today'; if (box.after) box.after();
-  const h = $('h1', box); document.title = (h ? h.textContent + ' · ' : '') + 'PCV CRM';
+  const h = $('h1', box), nm = h && P.pageName(path + (qs ? '?' + qs : '')); if (nm) h.textContent = nm; document.title = (h ? h.textContent + ' · ' : '') + 'PCV CRM';
 }
 P.render = render;
 function login() {
@@ -404,9 +401,10 @@ document.addEventListener('click', e => { const el = e.target.closest('[data-do]
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches && e.target.matches('[data-do][tabindex]')) e.target.click(); });
 addEventListener('hashchange', () => P.me && P.me.user && render());
 P.start = async () => {
-  try { document.documentElement.dataset.theme = localStorage.pcvTheme || 'coast'; } catch (e) {}
   try { P.me = await P.api('/api/me'); } catch (e) { return put($('#root'), html`<div id="login"><div class="note bad">${e.message}</div></div>`); }
+  P.repaint();
   if (!P.me.user) return login();
+  try { if (localStorage.pcvTheme === 'night' && !P.me.look.colors) { P.me.look.colors = P.colorSamples[1]; P.repaint(); P.api('/api/looks/use', { kind: 'colors', who: 'me', body: P.colorSamples[1] }).catch(() => {}); } delete localStorage.pcvTheme; } catch (e) {}
   if (!window.PCV_BUNDLED) for (const m of P.me.modules) if (m.js) await new Promise(r => { const s = document.createElement('script'); s.src = `/modules/${m.key}/ui.js`; s.onload = s.onerror = r; document.head.append(s); });
   frame(); render();
   try { if (sessionStorage.pcvUpdated) { P.toast('Updated to version ' + sessionStorage.pcvUpdated); delete sessionStorage.pcvUpdated; } } catch (e) {}

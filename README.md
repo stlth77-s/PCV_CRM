@@ -73,6 +73,12 @@ One a day goes in `data/backups`, and 30 are kept. Administrators can also downl
 
 **Site map** shows every site for any dates. Click one to see who's there or to reserve it. The new-reservation form and the online booking page can pick from the same map. The picture is `static/site-map.webp`; the clickable outlines are in `static/sitemap.js`. If the resort redraws its map, both need updating.
 
+## Colors and side menu
+
+Both are under the gear and preview on the real screen as you change them. **Use for me** changes only your login, on any computer. Managers can **Use for everyone**, which is what people see until they pick their own; everyone's colors also show on the sign-in screen. The online booking page keeps its own colors.
+
+In the side menu, each heading can stay open, fold up, or be a flyout, and a flyout can also sit among the pages under a heading. Hiding a page only takes it out of the menu; use **Settings and rules > Modules** or a person's role to really turn something off. Pages added by later updates appear under their usual heading.
+
 ## The logo
 
 `static/logo.svg` is the resort's white logo, used in the menu, sign-in screen, online booking page and (in black) printouts. `static/icon.svg` is the browser tab icon. Replace either file to change it, and keep the logo white so it shows on the dark background.
@@ -113,4 +119,4 @@ Add an empty `__init__.py`. For a custom screen, set `js=True` and add `ui.js` w
 
 ## Tests
 
-`python tests/test_rules.py` runs 175 checks on a throwaway database. `python tests/test_updater.py` runs 23 more on the updater.
+`python tests/test_rules.py` runs 191 checks on a throwaway database. `python tests/test_updater.py` runs 23 more on the updater.
