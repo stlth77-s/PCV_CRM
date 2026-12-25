@@ -53,7 +53,7 @@ def overview(con, care=True, activity=True):
     work = dict(con.execute("SELECT trailer_id, COUNT(*) FROM work_orders WHERE status NOT IN ('Done','Cancelled') GROUP BY trailer_id").fetchall())
     late = {r[0] for r in con.execute("SELECT DISTINCT trailer_id FROM work_orders WHERE status NOT IN ('Done','Cancelled') AND due<?", (iso,))}
     unsafe = {r[0] for r in con.execute("SELECT DISTINCT trailer_id FROM work_orders WHERE status NOT IN ('Done','Cancelled') AND priority='Unsafe to tow'")}
-    ev = {r[0]: r for r in con.execute("SELECT trailer_id, MAX(at), SUM(at>=?) FROM trailer_events WHERE counts=1 GROUP BY trailer_id", ((t0 - timedelta(365)).isoformat(),))}
+    ev = {r[0]: r for r in con.execute("SELECT trailer_id, MAX(at), COUNT(DISTINCT CASE WHEN at>=? THEN substr(at,1,10) END) FROM trailer_events WHERE counts=1 GROUP BY trailer_id", ((t0 - timedelta(365)).isoformat(),))}
     look = dict(con.execute("SELECT trailer_id, MAX(at) FROM trailer_events WHERE kind='Inspected' GROUP BY trailer_id").fetchall())
     out = []
     for r in db.rows(con, """SELECT t.id, t.account_id, a.name owner, a.phone, a.email, t.year, t.make, t.model, t.length, t.kind, t.plate, t.reg_state, t.reg_expires, t.non_op,

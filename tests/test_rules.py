@@ -148,6 +148,22 @@ ok(p.post("/hooks/plate", json=msg, headers=K).json["results"][0] == "duplicate"
 ev = c.get("/api/activity").json
 ok(ev["events"][-1]["unplanned"] in (0, 1) and any(e["unplanned"] and e["at"] == "2026-12-20 10:00:00" for e in ev["events"]) and ev["dropped"] == 2, "local time, unplanned flag")
 
+# ---- cameras: wrong lot, one day of use counted once, and samples that never touch real RVs
+lots = {x["code"]: x["id"] for x in c.get("/api/t/lots").json["rows"]}
+home = c.get(f"/api/t/spaces/{sp[0]['id']}").json["row"]["lot_id"]
+other = next(i for i in lots.values() if i != home)
+cam2 = post("/api/t/cameras", dict(name="Far gate", outside_id="FAR", lot_id=other, direction="Arriving"))["id"]
+ok(p.post("/hooks/plate", json=dict(plate="ABC123", timestamp="2026-11-02T18:00:00Z", deviceId="FAR", confidence=0.97), headers=K).json["results"] == ["recorded"], "far")
+e = next(x for x in c.get(f"/api/activity/rv/{rv}").json["rows"] if x["camera"] == "Far gate")
+ok("Belongs at" in e["detail"] and e["unplanned"] == 1 and e["confidence"] == 97, e)
+n = care()["moves_12m"]
+p.post("/hooks/plate", json=dict(plate="ABC123", timestamp="2026-11-02T23:00:00Z", deviceId="CAM9"), headers=K)
+ok(care()["moves_12m"] == n, "two reads in a day are one day of use")
+ok("Sample reads are never added to real RVs" in post("/api/activity/sample", dict(on=True), 400)["error"], "no samples on real data")
+fake = post("/api/t/trailers", dict(account_id=cu, make="Fake", plate="SMP9", space_id=sp[2]["id"]))["id"]
+ok("turned on" in post("/api/activity/sample", dict(on=True), 400)["error"], "no samples while cameras are live")
+c.delete(f"/api/t/trailers/{fake}", headers=H)
+
 # ---- online booking
 post(f"/api/shareholders/{sh2}/pin", dict(pin="482913"))
 ok("pin" not in c.get("/api/t/accounts").get_data(as_text=True).lower().replace("spin", ""), "PINs never appear in lists")
@@ -266,4 +282,24 @@ use("menu", None, cl=desk)
 use("colors", None, "everyone")
 ok(desk.get("/api/me").json["look"] == dict(colors=None, menu=None), "back to built-in")
 ok(c.get("/api/backup").data[:6] == b"SQLite", "backup")
+# ---- the made-up database: every lot has cameras, and removing samples leaves the rest alone
+import starter
+with db.write() as con:
+    for name in ("trailer_events", "tires", "work_orders", "moves", "payments", "reservations", "reservation_nights", "trailers", "contacts", "activities", "night_trades", "share_transfers", "shares", "storage_waitlist", "portal_pins", "accounts", "cameras"):
+        con.execute(f"DELETE FROM {name}")
+    db.set_setting(con, "camera_on", False)
+    starter.sample(con)
+b = c.get("/api/cameras/board").json
+per = {}
+for x in b["cameras"]:
+    per.setdefault(x["lot"], []).append(x["direction"])
+ok(len([k for k in per if k]) == 7 and all(sorted(v) == ["Arriving", "Leaving"] for k, v in per.items() if k), per)
+ok(b["sample"] > 1000 and all(x["last"] for x in b["cameras"]) and any(e["unplanned"] and not e["reviewed"] for e in b["reads"]), "reads everywhere")
+ok(all(e["at"] <= db.now() for e in b["reads"]), "nothing from the future")
+tow = len([e for e in c.get("/api/t/trailer_events").json["rows"] if e["source"] == "Tow board"])
+post("/api/activity/sample", dict(on=True))
+ok(abs(c.get("/api/cameras/board").json["sample"] - b["sample"]) < 40 and len(c.get("/api/cameras/board").json["cameras"]) == 15, "reloading doesn't pile up")
+post("/api/activity/sample", dict(on=False))
+b = c.get("/api/cameras/board").json
+ok(b["sample"] == 0 and not b["cameras"] and len([e for e in c.get("/api/t/trailer_events").json["rows"] if e["source"] == "Tow board"]) == tow, "clean removal")
 print(f"All {n_ok} checks passed")

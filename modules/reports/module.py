@@ -43,6 +43,8 @@ def register(bp):
                 out["care"] = {k: sum(1 for x in ov if x[k] == "bad") for k in ("reg", "tires", "work", "idle")}
                 out["worst"] = [{k: x[k] for k in ("id", "rv", "owner", "space", "flags", "health")} for x in ov[:8] if x["health"] != "ok"]
             if "activity" not in g.disabled:
+                out["reads"] = db.val(con, "SELECT COUNT(*) FROM trailer_events WHERE source='Camera' AND at>=?", (str(t - timedelta(6)),))
+                out["cameras"] = db.val(con, "SELECT COUNT(*) FROM cameras")
                 out["unplanned"] = db.rows(con, """SELECT e.id, e.at, e.detail, e.trailer_id, IFNULL(t.year||' ','')||t.make||' '||IFNULL(t.model,'') rv FROM trailer_events e
                     JOIN trailers t ON t.id=e.trailer_id WHERE e.unplanned=1 AND IFNULL(e.reviewed,0)=0 ORDER BY e.at DESC LIMIT 5""")
             out["tasks"] = db.rows(con, "SELECT x.id, x.subject, x.due, x.kind, a.name FROM activities x LEFT JOIN accounts a ON a.id=x.account_id WHERE x.status<>'Done' ORDER BY IFNULL(x.due,'9999') LIMIT 8")

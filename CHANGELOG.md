@@ -1,5 +1,13 @@
 # What's new
 
+## 1.6
+
+- Camera reads page: every camera, the pictures, reads by day, and anything that moved without being scheduled.
+- Sample cameras at the entrance and exit of all seven storage lots, plus the resort entrance, with two years of made-up reads. On a database with the made-up RVs, load them from Camera reads.
+- Each RV shows a two-year storage history: when it was in, when it was out, and its longest stretch sitting.
+- An RV that comes home to the wrong lot is flagged.
+- A trip seen by a camera and entered on the tow board now counts as one day of use, not two.
+
 ## 1.5
 
 - The version number shows under the logo.

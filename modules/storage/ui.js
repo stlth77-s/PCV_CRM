@@ -15,7 +15,7 @@ P.page('yards', async (box, params) => {
   const sp = (await api('/api/yard/' + id)).spaces, w = P.T('spaces').can_write, rows = {}, care = P.T('tires'), act = P.T('trailer_events');
   for (const s of sp) (rows[s.row_name] ||= []).push(s);
   const opts = Object.entries(TINT).filter(([k]) => k === 'all' || k === 'rent' || (k === 'idle' ? act : care)), stored = params.get('by') || 'all';
-  put(box, html`<div class="head"><h1>${lot.name}</h1><a class="btn" href="#/p/yards">All lots</a>${w ? html`<button class="btn" id="add">Add spaces</button><button class="btn" data-do="edit" data-t="lots" data-id="${id}">Edit lot</button>` : ''}</div>
+  put(box, html`<div class="head"><h1>${lot.name}</h1><a class="btn" href="#/p/yards">All lots</a>${act ? html`<a class="btn" href="#/p/cameras?lot=${id}">Camera reads</a>` : ''}${w ? html`<button class="btn" id="add">Add spaces</button><button class="btn" data-do="edit" data-t="lots" data-id="${id}">Edit lot</button>` : ''}</div>
     <div class="bar"><label>Color by <select id="by">${opts.map(([k, v]) => html`<option value="${k}" ${k === stored ? raw('selected') : ''}>${v[1]}</option>`)}</select></label><input type="search" id="q" placeholder="Owner, plate or space" aria-label="Find in this lot"></div><div class="key" id="key" style="margin:0 0 10px"></div><div class="card yard" id="y"></div>`);
   const draw = () => {
     const by = $('#by', box).value, q = $('#q', box).value.toLowerCase().trim(), k = KEYS[by];

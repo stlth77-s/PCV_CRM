@@ -67,8 +67,6 @@ def sample(con):
         lots.setdefault(r["code"], []).append(r["id"])
     for code, n in (("AP", 150), ("SD", 90), ("SR", 45), ("FS", 50), ("DL", 40), ("TS", 30), ("DO", 35)):
         pick += [s for s in lots[code][: int(n * 1.12)] if R.random() < 0.9][:n]
-    cam = [db.insert(con, "cameras", dict(name=f"{n} gate", outside_id=f"SAMPLE-{c}", lot_id=con.execute("SELECT id FROM lots WHERE code=?", (c,)).fetchone()[0], direction="Seen", status="Planned"))
-           for n, c in (("Arriba Place", "AP"), ("Sand Dollar", "SD"))]
     for i, sp in enumerate(pick):
         kind, make, models = R.choice(RVS)
         ln = {"Tent trailer": 14}.get(kind, R.choice([22, 24, 26, 28, 30, 31, 33, 35, 38]))
@@ -148,4 +146,13 @@ def sample(con):
     db.insert(con, "share_transfers", dict(share_id=9, from_id=ids[8], to_id=ids[215], kind="Inheritance", date=D(35), status="Requested"))
     for s, k, d in (("Call back about storage waiting list", "Call", 0), ("Mail 2027 prime calendar to shareholders", "Letter", 6), ("Order laundry supplies", "Task", 2)):
         db.insert(con, "activities", dict(account_id=R.choice(ids), kind=k, subject=s, due=D(d), status="Open"))
-    db.insert(con, "trailer_events", dict(trailer_id=rvs[7], at=D(-1) + " 06:12:00", source="Camera", kind="Leaving", camera_id=cam[0], detail="Arriba Place gate (sample read)", counts=1, unplanned=1))
+    # A couple dozen RVs are away from storage right now
+    busy = {r[0] for r in con.execute("SELECT trailer_id FROM moves WHERE status NOT IN ('Done','Cancelled')")}
+    home = [x for x in rvs if x not in busy]
+    for x in R.sample(home, 24):
+        n, own = R.randint(1, 8), R.random() < .4
+        con.execute("DELETE FROM trailer_events WHERE trailer_id=? AND at>=?", (x, D(-n - 25)))
+        db.insert(con, "trailer_events", dict(trailer_id=x, at=D(-n) + " 10:30:00", source="Tow board", kind="Moved", detail="Owner took out" if own else "Tow to resort", counts=1))
+        db.update(con, "trailers", x, {"location": "Out" if own else "Resort"})
+    from modules.activity import sample as cameras
+    cameras.load(con)

@@ -12,7 +12,7 @@ const put = (el, h) => { el.innerHTML = part(h); return el; };
 const P = window.PCV = { $, $$, html, raw, put, pages: {}, acts: {}, extras: {}, me: null };
 P.page = (n, f) => P.pages[n] = f;
 P.act = (n, f) => P.acts[n] = f;
-P.extra = (t, f) => P.extras[t] = f;           // more to show on a record's page
+P.extra = (t, f) => (P.extras[t] ||= []).push(f);           // more to show on a record's page
 
 /* ---------- talking to the server ---------- */
 P.api = async (url, body, method) => {
@@ -222,7 +222,7 @@ async function recordPage(box, tn, id) {
   };
   $$('[data-tab]', box).forEach(b => b.onclick = () => tab(b.dataset.tab === 'h' ? 'h' : +b.dataset.tab));
   const first = rel.findIndex(x => x.rows.length); tab(first < 0 ? 'h' : first);
-  if (P.extras[tn]) await P.extras[tn]($('#extra', box), r);
+  for (const f of P.extras[tn] || []) { const d = document.createElement('div'); $('#extra', box).append(d); await f(d, r); }
 }
 const changes = (t, d) => { try { d = JSON.parse(d); } catch (e) { return ''; } return Object.keys(d).map(k => (t.fields.find(f => f.name === k) || { label: k }).label.toLowerCase()).join(', '); };
 
