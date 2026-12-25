@@ -5,6 +5,7 @@ const ft = s => s.max_length ? `${s.max_length}${s.longer_ok ? '+' : ''} ft` : '
 /* What a stay costs and which rules it touches */
 P.quoteView = q => html`${q.stop.length ? html`<div class="note bad"><ul>${q.stop.map(x => html`<li>${x}</li>`)}</ul></div>` : ''}
   ${q.rules.length ? html`<div class="note warn"><b>Booking rules</b><ul>${q.rules.map(x => html`<li>${x}</li>`)}</ul></div>` : ''}
+  ${(q.notes || []).length ? html`<div class="note"><b>About this site</b><ul>${q.notes.map(x => html`<li>${x}</li>`)}</ul></div>` : ''}
   <dl><dt>Nights</dt><dd>${q.nights} <span class="soft">(${q.free_prime + q.paid_prime} prime, ${q.free_nonprime + q.paid_nonprime} non-prime)</span></dd>
   ${q.free_prime + q.free_nonprime ? html`<dt>Free nights used</dt><dd>${q.free_prime} prime, ${q.free_nonprime} non-prime</dd>` : ''}
   ${(q.balances || []).filter(b => b.shares).map(b => html`<dt>Left in ${b.year} before this</dt><dd>${b.prime_left} prime, ${b.nonprime_left} non-prime</dd>`)}
@@ -13,7 +14,7 @@ P.quoteView = q => html`${q.stop.length ? html`<div class="note bad"><ul>${q.sto
 async function dialog(r = {}) {
   const id = r.id || 0, F = (name, label, type, o) => ({ name, label, type, ...o });
   const fs = [F('account_id', 'Who is it for', 'ref', { ref: 'accounts', required: 1 }), F('trailer_id', 'RV on file', 'ref', { ref: 'trailers' }), F('arrive', 'Arrive', 'date', { required: 1 }), F('depart', 'Depart', 'date', { required: 1 }),
-    F('use_free', 'Use shareholder free nights', 'bool'), F('deliver', 'Tow it from storage and back', 'bool'), F('rv_length', 'RV length (ft)', 'num', { help: 'If the RV isn\'t on file' }), F('rv_desc', 'RV description', 'text'), F('guests', 'Guests', 'int', { default: 2 }), F('pets', 'Pets', 'int', { default: 0 })];
+    F('use_free', 'Use shareholder free nights', 'bool'), F('deliver', 'Tow it from storage and back', 'bool'), F('rv_length', 'RV length (ft)', 'num', { help: 'If the RV isn\'t on file' }), F('rv_kind', 'RV type', 'select', { options: ['', 'Travel trailer', 'Fifth wheel', 'Toy hauler', 'Motorhome', 'Tent trailer', 'Boat trailer', 'Other'], default: '' }), F('rv_slides', 'Slide-outs', 'select', { options: ['', 'None', 'Driver side', 'Passenger side', 'Both sides'], default: '' }), F('rv_desc', 'RV description', 'text'), F('guests', 'Guests', 'int', { default: 2 }), F('pets', 'Pets', 'int', { default: 0 })];
   const more = [F('notes', 'Notes', 'long')];
   if (id) more.unshift(F('charge_fee', 'Charge the date-change fee', 'bool'));
   if (P.me.manager) more.push(F('override', 'Reason for overriding a rule', 'text', { help: 'Managers only. Leave blank to keep the rules.' }));
@@ -29,7 +30,7 @@ async function dialog(r = {}) {
       const mx = $('#mapx', f), S = f.elements.site_id;
       $('#mapb', f).onclick = () => {
         mx.hidden = !mx.hidden; $('#mapb', f).textContent = mx.hidden ? 'Pick on the site map' : 'Hide the map'; if (mx.hidden) return;
-        sm = SiteMap.mount(mx, { zoom: innerWidth < 860 ? 3 : 1.5, state: n => { const s = open && open.get(n); return !open ? { off: 1, t: 'Pick the dates first' } : s ? { t: `Site ${n}, ${ft(s)}, open` } : { c: 'taken', off: 1, t: `Site ${n} isn't open for this stay` }; },
+        sm = SiteMap.mount(mx, { zoom: innerWidth < 860 ? 3 : 1.5, state: n => { const s = open && open.get(n); return !open ? { off: 1, t: 'Pick the dates first' } : s ? { c: (s.broken || []).length ? 'small' : '', t: `Site ${n}, ${ft(s)}, ${(s.broken || []).length ? s.broken.join(' ') : ['open', ...(s.notes || [])].join('; ')}` } : { c: 'taken', off: 1, t: `Site ${n} isn't open for this stay` }; },
           pick: (n, off) => { if (off) return P.toast(open ? `Site ${n} is booked, closed or too short for this stay.` : 'Pick the dates first.', true); S.value = open.get(n).id; sm.mark(n); S.dispatchEvent(new Event('change', { bubbles: true })); P.toast('Site ' + n + ' picked'); } });
         const cur = open && [...open.values()].find(s => String(s.id) === S.value); if (cur) setTimeout(() => sm.mark(cur.number, true), 200);
       };
@@ -39,13 +40,14 @@ async function dialog(r = {}) {
         if (!a || !b || b <= a) return put($('#qv', f), a && b ? html`<div class="note bad">Departure has to be after arrival.</div>` : '');
         try {
           let len = +e.rv_length.value || 0;
-          if (e.trailer_id.value && !len) { const tr = (await api('/api/t/trailers/' + e.trailer_id.value)).row; len = tr.length || 0; }
-          const key = [a, b, len].join();
+          let kind = e.rv_kind.value, slides = e.rv_slides.value;
+          if (e.trailer_id.value) { const tr = (await api('/api/t/trailers/' + e.trailer_id.value)).row; len ||= tr.length || 0; kind = tr.kind || kind; slides = tr.slides || slides; e.rv_kind.value = kind; if (tr.slides) e.rv_slides.value = slides; }
+          const key = [a, b, len, kind, slides].join();
           if (key !== last) {
-            const keep = sel.value || r.site_id || '', s = (await api(`/api/open-sites?arrive=${a}&depart=${b}&length=${len}&id=${id}`)).rows; last = key; open = new Map(s.map(x => [x.number, x])); if (sm) sm.draw();
-            put(sel, html`<option value="">${s.length ? `${s.length} sites are open` : 'No sites are open for these dates'}</option>${s.map(x => html`<option value="${x.id}" ${String(x.id) === String(keep) ? raw('selected') : ''}>Site ${x.number} · ${x.max_length}${x.longer_ok ? '+' : ''} ft${x.rate_add ? ' · +' + P.money(x.rate_add) : ''}</option>`)}`);
+            const keep = sel.value || r.site_id || '', s = (await api(`/api/open-sites?arrive=${a}&depart=${b}&length=${len}&id=${id}&kind=${encodeURIComponent(kind)}&slides=${encodeURIComponent(slides)}`)).rows; last = key; open = new Map(s.map(x => [x.number, x])); if (sm) sm.draw();
+            put(sel, html`<option value="">${s.length ? `${s.length} sites are open` : 'No sites are open for these dates'}</option>${s.map(x => html`<option value="${x.id}" ${String(x.id) === String(keep) ? raw('selected') : ''}>Site ${x.number} · ${x.max_length}${x.longer_ok ? '+' : ''} ft${x.rate_add ? ' · +' + P.money(x.rate_add) : ''}${(x.broken || []).length ? ' · breaks a site rule' : (x.notes || []).length ? ' · ' + x.notes[0] : ''}</option>`)}`);
           }
-          const q = await api('/api/quote', { id, account_id: +e.account_id.value || null, trailer_id: +e.trailer_id.value || null, site_id: +sel.value || null, arrive: a, depart: b, use_free: e.use_free.checked, rv_length: len });
+          const q = await api('/api/quote', { id, account_id: +e.account_id.value || null, trailer_id: +e.trailer_id.value || null, site_id: +sel.value || null, arrive: a, depart: b, use_free: e.use_free.checked, rv_length: len, rv_kind: kind, rv_slides: slides });
           put($('#qv', f), html`<div class="card">${P.quoteView(q)}</div>`);
         } catch (x) { put($('#qv', f), P.problem(x)); }
       }

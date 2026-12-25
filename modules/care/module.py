@@ -56,7 +56,7 @@ def overview(con, care=True, activity=True):
     ev = {r[0]: r for r in con.execute("SELECT trailer_id, MAX(at), COUNT(DISTINCT CASE WHEN at>=? THEN substr(at,1,10) END) FROM trailer_events WHERE counts=1 GROUP BY trailer_id", ((t0 - timedelta(365)).isoformat(),))}
     look = dict(con.execute("SELECT trailer_id, MAX(at) FROM trailer_events WHERE kind='Inspected' GROUP BY trailer_id").fetchall())
     out = []
-    for r in db.rows(con, """SELECT t.id, t.account_id, a.name owner, a.phone, a.email, t.year, t.make, t.model, t.length, t.kind, t.plate, t.reg_state, t.reg_expires, t.non_op,
+    for r in db.rows(con, """SELECT t.id, t.account_id, a.name owner, a.phone, a.email, t.year, t.make, t.model, t.length, t.kind, t.slides, t.plate, t.reg_state, t.reg_expires, t.non_op,
                              t.ins_expires, t.location, t.stored_since, t.paid_through, t.idle_ok, s.code space, l.name lot, l.id lot_id FROM trailers t JOIN accounts a ON a.id=t.account_id
                              LEFT JOIN spaces s ON s.id=t.space_id LEFT JOIN lots l ON l.id=s.lot_id WHERE t.status='Active'"""):
         flags, x = [], r

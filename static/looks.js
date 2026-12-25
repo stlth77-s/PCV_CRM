@@ -61,7 +61,7 @@ try { P.paint(JSON.parse(localStorage.pcvColors || 'null')); } catch (e) { P.pai
 
 /* ---------- the side menu ---------- */
 const copy = o => JSON.parse(JSON.stringify(o)), base = p => p.split('?')[0];
-const ORDER = ['Desk', 'Reservations', 'People', 'Shareholders', 'RV storage', 'Trailer care', 'Setup'];
+const ORDER = ['Desk', 'Reservations', 'People', 'Shareholders', 'Grounds', 'RV storage', 'Trailer care', 'Setup'];
 const GEAR = { 'p/settings': ['Settings and rules', 'm'], 'p/audit': ['Change history', 'm'], 'p/users': ['Staff logins', 'a'], 'p/updates': ['Updates', 'a'], 'p/import': ['Import', 'w'], 'p/colors': ['Colors', ''], 'p/menu': ['Side menu', ''] };
 const navPages = () => P.me.modules.flatMap(m => m.nav);
 function builtIn() {

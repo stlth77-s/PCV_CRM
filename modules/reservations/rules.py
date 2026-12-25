@@ -48,11 +48,11 @@ def expire_holds(con):
         db.log(con, None, "released hold", "reservations", r["id"])
 
 
-def quote(con, account_id, site_id, arrive, depart, free=False, length=0, rid=0, online=False):
+def quote(con, account_id, site_id, arrive, depart, free=False, length=0, rid=0, online=False, rv=None):
     """Price a stay and list every rule it breaks. 'stop' can never be booked; 'rules' a manager may override."""
     a, b = parse(arrive, depart)
     nights = [a + timedelta(i) for i in range((b - a).days)]
-    info, stop, rules = night_info(con, a, b), [], []
+    info, stop, rules, notes = night_info(con, a, b), [], [], []
     kind = {n: (info.get(n.isoformat()) or {}).get("cls", "Non-prime") for n in nights}
     site = db.one(con, "SELECT * FROM sites WHERE id=?", (site_id,)) if site_id else None
     today = db.today()
@@ -69,6 +69,9 @@ def quote(con, account_id, site_id, arrive, depart, free=False, length=0, rid=0,
                 rules.append(f"Site {site['number']} is 42 ft or more. Check that a {length:g} ft RV fits before booking it.".replace("42", str(site["max_length"]), 1))
             else:
                 rules.append(f"A {length:g} ft RV is too long for site {site['number']} ({site['max_length']} ft).")
+        from modules.grounds.module import check
+        broken, notes = check(con, site, {**(rv or {}), "length": length}, online)
+        rules += broken
         if site["max_stay"] and len(nights) > site["max_stay"]:
             rules.append(f"Site {site['number']} has a {site['max_stay']}-night limit.")
     if a < today:
@@ -138,7 +141,7 @@ def quote(con, account_id, site_id, arrive, depart, free=False, length=0, rid=0,
              for k, l in (("tax_bed", "City bed tax"), ("tax_lodging", "Lodging district"), ("tax_tourism", "Tourism marketing district"))]
     tax = round(sum(t["amount"] for t in taxes), 2)
     c = lambda cls, fr: sum(1 for p in plan if p["cls"] == cls and p["free"] == fr)
-    return dict(nights=len(nights), plan=plan, stop=stop, rules=rules, subtotal=sub, taxes=taxes, tax=tax, total=round(sub + tax, 2),
+    return dict(nights=len(nights), plan=plan, stop=stop, rules=rules, notes=notes, subtotal=sub, taxes=taxes, tax=tax, total=round(sub + tax, 2),
                 free_prime=c("Prime", True), free_nonprime=c("Non-prime", True), paid_prime=c("Prime", False), paid_nonprime=c("Non-prime", False),
                 balances=[bal[y] for y in sorted(bal)])
 
@@ -159,8 +162,10 @@ def book(con, data, user, rid=0, online=False, override=None, status="Confirmed"
         raise Problem("Pick a site.")
     rv = db.one(con, "SELECT * FROM trailers WHERE id=?", (data.get("trailer_id"),)) if data.get("trailer_id") else None
     length = float(data.get("rv_length") or (rv or {}).get("length") or 0)
+    kind, slides = (rv or {}).get("kind") or data.get("rv_kind") or None, (rv or {}).get("slides") or data.get("rv_slides") or None
     guests = int(data.get("guests") or 1)
-    q = quote(con, acct["id"], data["site_id"], data.get("arrive"), data.get("depart"), bool(data.get("use_free")), length, rid, online)
+    q = quote(con, acct["id"], data["site_id"], data.get("arrive"), data.get("depart"), bool(data.get("use_free")), length, rid, online,
+              rv=dict(kind=kind, slides=slides))
     if old and old["status"] == "Checked in" and data["arrive"] == old["arrive"]:
         q["rules"] = [r for r in q["rules"] if r != "Arrival is in the past."]
     if guests > db.setting(con, "max_guests"):
@@ -172,7 +177,7 @@ def book(con, data, user, rid=0, online=False, override=None, status="Confirmed"
     if q["rules"] and not override:
         raise Problem(q["rules"][0], rules=q["rules"])
     row = dict(account_id=acct["id"], site_id=data["site_id"], trailer_id=data.get("trailer_id") or None, arrive=data["arrive"], depart=data["depart"],
-               use_type="Shareholder" if data.get("use_free") else "Paid", rv_desc=data.get("rv_desc") or None, rv_length=length or None,
+               use_type="Shareholder" if data.get("use_free") else "Paid", rv_desc=data.get("rv_desc") or None, rv_length=length or None, rv_kind=kind, rv_slides=slides,
                guests=guests, pets=int(data.get("pets") or 0), notes=data.get("notes"), nights=q["nights"],
                free_prime=q["free_prime"], free_nonprime=q["free_nonprime"], subtotal=q["subtotal"], tax=q["tax"],
                fees=round((old["fees"] or 0 if old else 0) + fee, 2))

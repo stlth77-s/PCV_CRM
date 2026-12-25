@@ -56,7 +56,7 @@ tr[data-do]{cursor:pointer}tr[data-do]:hover td{background:var(--mute)}
 .cards{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}
 .cards .card{cursor:pointer;text-align:left}.cards .card:hover{border-color:var(--accent)}
 dl{display:grid;grid-template-columns:minmax(110px,38%) 1fr;gap:6px 12px;margin:0}dt{color:var(--soft)}dd{margin:0;overflow-wrap:anywhere;white-space:pre-line}
-.list{list-style:none;margin:0;padding:0}.list li{padding:8px 0;border-bottom:1px solid var(--line);display:flex;gap:10px;justify-content:space-between;align-items:baseline}.list li:last-child{border:0}.list li.stack{display:block}.list li.stack .pill{margin:4px 4px 0 0}
+.list li>.btn{flex:none}.list{list-style:none;margin:0;padding:0}.list li{padding:8px 0;border-bottom:1px solid var(--line);display:flex;gap:10px;justify-content:space-between;align-items:baseline}.list li:last-child{border:0}.list li.stack{display:block}.list li.stack .pill{margin:4px 4px 0 0}
 .link{all:unset;color:var(--accent);cursor:pointer;text-decoration:underline;text-underline-offset:2px}.link:focus-visible{outline:3px solid var(--accent)}
 .tabs{display:flex;gap:4px;flex-wrap:wrap;margin:18px 0 10px}
 /* dialog */
@@ -70,7 +70,7 @@ dialog h2{font-size:19px;margin-bottom:14px}
 .fields .full{grid-column:1/-1}.fields label.check>input{width:18px}.fields .check{flex-direction:row;align-items:center;color:var(--ink);font-size:15px}
 .fields h3{grid-column:1/-1;margin:8px 0 -4px;font-size:14px}
 .acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin:18px -20px -18px;padding:12px 20px;position:sticky;bottom:0;background:var(--card);border-top:1px solid var(--line)}
-.multi{display:flex;flex-wrap:wrap;gap:6px 14px;color:var(--ink);font-size:15px}.multi label{flex-direction:row;align-items:center;gap:6px;color:var(--ink);font-size:15px}
+.fields .multi label>input{width:18px;flex:none}.multi{display:flex;flex-wrap:wrap;gap:6px 14px;color:var(--ink);font-size:15px}.multi label{flex-direction:row;align-items:center;gap:6px;color:var(--ink);font-size:15px}
 .combo{position:relative}.pop{position:absolute;z-index:40;left:0;right:0;top:100%;margin-top:3px;background:var(--card);border:1px solid var(--line);border-radius:8px;max-height:260px;overflow:auto;box-shadow:0 8px 24px #0003}
 .pop button{display:block;width:100%;text-align:left;border:0;background:none;padding:9px 12px;cursor:pointer;color:var(--ink);font-size:15px}.pop button:hover,.pop button.on{background:var(--nonbg)}
 #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:99;display:grid;gap:8px;width:max-content;max-width:calc(100vw - 24px)}
@@ -87,7 +87,7 @@ dialog h2{font-size:19px;margin-bottom:14px}
 .ahead{display:grid;grid-template-columns:repeat(42,minmax(0,1fr));gap:3px;height:150px;align-items:end;min-width:620px}
 .ahead a{white-space:nowrap;display:flex;flex-direction:column;justify-content:flex-end;height:100%;text-decoration:none;color:var(--soft);font-size:11px;text-align:center}
 .ahead .b{background:var(--paid)}.ahead .fr{background:var(--free)}.ahead .c{height:6px;background:var(--non);margin:2px 0}.ahead .prime .c{background:var(--prime)}
-.key{display:flex;gap:6px 16px;flex-wrap:wrap;font-size:13px;color:var(--soft);margin-top:8px}.key i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.key{align-items:center;display:flex;gap:6px 16px;flex-wrap:wrap;font-size:13px;color:var(--soft);margin-top:8px}.key i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}
 .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-bottom:14px}
 .facts>*{background:var(--card);padding:12px 14px;text-align:left;border:0;color:var(--ink);text-decoration:none}.facts b{display:block;font-size:25px;font-weight:650;font-variant-numeric:tabular-nums;line-height:1.2}.facts .bad b{color:var(--bad)}
 .facts button{cursor:pointer}.facts button:hover,.facts a:hover{background:var(--mute)}.facts [aria-pressed=true]{box-shadow:inset 0 -4px 0 var(--accent)}

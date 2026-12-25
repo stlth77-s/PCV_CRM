@@ -72,7 +72,7 @@ def sample(con):
         ln = {"Tent trailer": 14}.get(kind, R.choice([22, 24, 26, 28, 30, 31, 33, 35, 38]))
         since = R.randint(300, 3000)
         old = R.random()
-        tid = db.insert(con, "trailers", dict(account_id=ids[i % 300], kind=kind, year=R.randint(2005, 2025), make=make, model=R.choice(models), length=ln, plate=f"SMP{i + 1001}",
+        tid = db.insert(con, "trailers", dict(account_id=ids[i % 300], kind=kind, slides="None" if kind == "Tent trailer" else ["None", "Driver side", "Passenger side", "Both sides", None][(i * 7 + i // 5) % 5], year=R.randint(2005, 2025), make=make, model=R.choice(models), length=ln, plate=f"SMP{i + 1001}",
             reg_state="CA", reg_expires=D(R.randint(-240, 30) if old < .14 else R.randint(40, 360)), ins_expires=D(R.randint(-60, 340)), status="Active", space_id=sp, location="Storage",
             stored_since=D(-since), monthly=monthly_rate(con, ln), paid_through=D(R.choice([7, 7, 7, 38, 160, -10, -45] if old < .3 else [7, 38, 160])), key_tag=f"K{i + 1:03d}"))
         rvs.append(tid)
@@ -97,6 +97,8 @@ def sample(con):
             (66, "Repair", "Broken marker light", "Requested", -2, "Normal"), (71, "Maintenance", "Brake adjustment", "Done", -8, "Normal")]):
         db.insert(con, "work_orders", dict(trailer_id=rvs[ti], kind=kind, title=title, status=st, due=D(due), priority=pr, vendor_id=vend[1] if "tire" in title else vend[0],
                                            repeat_months=12 if kind in ("Inspection", "Maintenance") else None, completed=D(-8) if st == "Done" else None))
+    from modules.grounds.module import sample as grounds
+    grounds(con)
     # Reservations go through the real rules, so the sample can't break them.
     from modules.reservations import rules
     from core.registry import Problem
@@ -136,7 +138,7 @@ def sample(con):
         a = t + timedelta(18 + i * 7)
         a += timedelta((0 - a.weekday()) % 7)
         try:
-            rid, q = rules.book(con, dict(account_id=ids[250 + i], site_id=free[0] if free else sites[i], arrive=str(a), depart=str(a + timedelta(3)), rv_length=28, guests=2), "online", online=True, status="Pending")
+            rid, q = rules.book(con, dict(account_id=ids[250 + i], site_id=free[0] if free else sites[i], arrive=str(a), depart=str(a + timedelta(3)), rv_length=28, rv_kind='Travel trailer', rv_slides='None', guests=2), "online", online=True, status="Pending")
             db.update(con, "reservations", rid, {"hold_until": D(1) + f" {10 + i}:00:00"})
         except Problem:
             pass

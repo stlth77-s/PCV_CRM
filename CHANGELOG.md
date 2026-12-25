@@ -1,5 +1,14 @@
 # What's new
 
+## 1.8
+
+- Site and lot maintenance: report a problem on a campsite, a storage lot or one storage space (branch in the way, broken sprinkler, power pedestal and more), then work it on a board. A map shows which sites have problems.
+- A job can keep the site or space closed until it's done, and can repeat every few months.
+- Site rules: a problem that can't be fixed becomes a rule on the site, such as no pull trailers over 28 ft or no slide-outs on the driver side. The front desk and online booking both follow it. A manager can override it.
+- Reservations ask for the RV type and slide-outs when they aren't on file. RVs have a new Slide-outs field.
+- Stays already booked against a new rule or a closed site are listed so someone can call.
+- Fixed small buttons shrinking after a site map was opened, and stretched tick boxes in forms.
+
 ## 1.7
 
 - Camera feeds page: a looping sample video from every camera, with one large view.

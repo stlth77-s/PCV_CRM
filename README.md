@@ -77,6 +77,14 @@ One a day goes in `data/backups`, and 30 are kept. Administrators can also downl
 
 **Site map** shows every site for any dates. Click one to see who's there or to reserve it. The new-reservation form and the online booking page can pick from the same map. The picture is `static/site-map.webp`; the clickable outlines are in `static/sitemap.js`. If the resort redraws its map, both need updating.
 
+## Site and lot maintenance, and site rules
+
+**Grounds > Sites and lots** shows open problems on the map and by storage lot. Front desk and Storage yard logins can report and work them. Mark a site problem "Can't be fixed" and a manager gets an **Add to site rules** button.
+
+A rule set to "Block the booking" takes the site off the list for guests and front desk staff when the RV breaks it. Managers still see the site, marked, and can book it with a reason. If the RV's type or slide-outs aren't known, staff are told to ask, and online guests aren't offered the site. Only managers can add, change or remove rules.
+
+RVs already in the database have no slide-outs recorded until someone fills them in.
+
 ## Colors and side menu
 
 Both are under the gear and preview on the real screen as you change them. **Use for me** changes only your login, on any computer. Managers can **Use for everyone**, which is what people see until they pick their own; everyone's colors also show on the sign-in screen. The online booking page keeps its own colors.
@@ -123,4 +131,4 @@ Add an empty `__init__.py`. For a custom screen, set `js=True` and add `ui.js` w
 
 ## Tests
 
-`python tests/test_rules.py` runs 208 checks on a throwaway database. `python tests/test_updater.py` runs 23 more on the updater.
+`python tests/test_rules.py` runs 261 checks on a throwaway database. `python tests/test_updater.py` runs 23 more on the updater.

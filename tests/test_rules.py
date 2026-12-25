@@ -170,7 +170,7 @@ c.delete(f"/api/t/trailers/{fake}", headers=H)
 # ---- online booking
 post(f"/api/shareholders/{sh2}/pin", dict(pin="482913"))
 ok("pin" not in c.get("/api/t/accounts").get_data(as_text=True).lower().replace("spin", ""), "PINs never appear in lists")
-G = dict(site_id=s50, arrive="2027-04-19", depart="2027-04-22", rv_length=30, name="Web Guest", email="w@example.com", phone="8055550101", agree=True, guests=2)
+G = dict(rv_kind="Travel trailer", rv_slides="None", site_id=s50, arrive="2027-04-19", depart="2027-04-22", rv_length=30, name="Web Guest", email="w@example.com", phone="8055550101", agree=True, guests=2)
 post("/api/book", G, 503, p)
 post("/api/settings", dict(settings=dict(online_live=True)))
 post("/api/book", {**G, "agree": False}, 400, p)
@@ -285,10 +285,73 @@ use("menu", None, cl=desk)
 use("colors", None, "everyone")
 ok(desk.get("/api/me").json["look"] == dict(colors=None, menu=None), "back to built-in")
 ok(c.get("/api/backup").data[:6] == b"SQLite", "backup")
+# ---- site and lot maintenance, and site rules
+con = db.connect()
+S = {str(r["number"]): r["id"] for r in db.rows(con, "SELECT id, number FROM sites")}
+lot, sp = db.val(con, "SELECT id FROM lots"), db.one(con, "SELECT id, lot_id FROM spaces WHERE status='Open'")
+con.close()
+g1, g2, g3 = S["136"], S["298"], S["150"]
+row = lambda t, i: c.get(f"/api/t/{t}/{i}").json["row"]
+post("/api/t/grounds_jobs", dict(kind="Lighting"), 400, desk)
+post("/api/t/grounds_jobs", dict(kind="Lighting", site_id=g1, lot_id=lot), 400, desk)
+post("/api/t/grounds_jobs", dict(kind="Lighting", lot_id=lot), 403, look)
+j1 = post("/api/t/grounds_jobs", dict(kind="Too tight to back in", site_id=g1, limit_ft=28), 200, yard)["id"]
+ok(row("grounds_jobs", j1)["title"] == "Too tight to back in" and row("grounds_jobs", j1)["reported_by"] and row("grounds_jobs", j1)["reported_on"], "blanks filled")
+js = post("/api/t/grounds_jobs", dict(kind="Lighting", space_id=sp["id"], closes=True), 200, yard)["id"]
+ok(row("grounds_jobs", js)["lot_id"] == sp["lot_id"] and row("spaces", sp["id"])["status"] == "Closed", "space closed")
+post(f"/api/t/grounds_jobs/{js}", dict(status="Done"), 200, yard, "put")
+ok(row("spaces", sp["id"])["status"] == "Open" and row("grounds_jobs", js)["completed"] == "2026-12-24", "space reopened")
+a1 = post("/api/t/grounds_jobs", dict(kind="Power pedestal", site_id=g3, closes=True), 200, desk)["id"]
+a2 = post("/api/t/grounds_jobs", dict(kind="Broken sprinkler", site_id=g3, closes=True), 200, desk)["id"]
+W = lambda site, **k: dict(account_id=cu, site_id=site, arrive="2027-06-07", depart="2027-06-10", **k)
+ok(post("/api/quote", W(g3))["stop"], "closed site can't be booked")
+post(f"/api/t/grounds_jobs/{a1}", dict(status="Done"), 200, desk, "put")
+ok(row("sites", g3)["status"] == "Closed for repair", "still closed for the other job")
+ok(c.delete(f"/api/t/grounds_jobs/{a2}", headers=H).status_code == 200 and row("sites", g3)["status"] == "Open", "deleting the last job reopens")
+post(f"/api/t/sites/{g3}", dict(status="Held by office"), 200, c, "put")
+a3 = post("/api/t/grounds_jobs", dict(kind="Other", site_id=g3, closes=True, repeat_months=3), 200, desk)["id"]
+post(f"/api/t/grounds_jobs/{a3}", dict(status="Done"), 200, desk, "put")
+ok(row("sites", g3)["status"] == "Held by office", "an office hold isn't undone by a repair")
+ok([x["due"] for x in c.get("/api/t/grounds_jobs").json["rows"] if x["site_id"] == g3 and x["status"] == "Reported"] == ["2027-03-24"], "repeats")
+post(f"/api/t/sites/{g3}", dict(status="Open"), 200, c, "put")
+early = post("/api/reservations", W(g1, rv_length=32, rv_kind="Fifth wheel", rv_slides="None"), 200, desk)
+RL = dict(site_id=g1, rule="Longest RV", rv_types="Any pull trailer", max_ft=28, reason="Tight turn", job_id=j1)
+post("/api/t/site_rules", RL, 403, desk)
+post("/api/t/site_rules", {**RL, "max_ft": None}, 400)
+post("/api/t/site_rules", dict(site_id=g1, rule="Not for these RVs"), 400)
+r1 = post("/api/t/site_rules", RL)["id"]
+ok(row("site_rules", r1)["summary"] == "No pull trailers over 28 ft" and row("grounds_jobs", j1)["status"] == "Site rule added", row("site_rules", r1)["summary"])
+post(f"/api/t/site_rules/{r1}", dict(status="Off"), 403, desk, "put")
+ok(desk.delete(f"/api/t/site_rules/{r1}", headers=H).status_code == 403, "desk can't delete a rule")
+ok([x["number"] for x in c.get("/api/grounds/conflicts").json["rows"]] == ["136"], "stay booked before the rule shows up")
+K = lambda site, **k: post("/api/quote", {**W(site), "arrive": "2027-06-14", "depart": "2027-06-17", **k})
+ok(K(g1, rv_length=30, rv_kind="Travel trailer")["rules"] and not K(g1, rv_length=30, rv_kind="Motorhome")["rules"] and not K(g1, rv_length=28, rv_kind="Travel trailer")["rules"], "length rule by type")
+q = K(g1, rv_length=30)
+ok(not q["rules"] and any("Ask about this RV" in x for x in q["notes"]), "staff are told to ask")
+post("/api/t/site_rules", dict(site_id=g2, rule="No slide-outs", slide_side="Driver side", reason="Pedestal"))
+L = lambda s: bool(K(g2, rv_length=20, rv_kind="Motorhome", rv_slides=s)["rules"])
+ok((L("None"), L("Driver side"), L("Passenger side"), L("Both sides")) == (False, True, False, True), "slide sides")
+late = {**W(g2, rv_length=20, rv_kind="Motorhome", rv_slides="Both sides"), "arrive": "2027-06-14", "depart": "2027-06-17"}
+post("/api/reservations", late, 400, desk)
+res = post("/api/reservations", {**late, "override": "Checked in person"})
+nums = lambda cl, u: {x["number"] for x in cl.get(u).json["rows"]}
+u = "/api/open-sites?arrive=2027-07-06&depart=2027-07-09&length=30&kind=Travel%20trailer&slides=Both%20sides"
+ok("136" in nums(c, u) and "136" not in nums(desk, u), "only managers are offered it")
+u = u.replace("length=30", "length=20")
+ok("298" in nums(c, u) and not "298" in nums(desk, u) and "136" in nums(desk, u), "same for slide-outs")
+pub = server.portal_app.test_client()
+on = lambda x: {s["number"] for s in pub.get("/api/availability?arrive=2027-03-09&depart=2027-03-11&" + x).json["sites"]}
+ok("298" in on("length=20&kind=Motorhome&slides=None") and "298" not in on("length=20&kind=Motorhome") and "298" not in on("length=20&kind=Motorhome&slides=Driver%20side"), "online")
+post(f"/api/t/site_rules/{r1}", dict(effect="Just tell staff"), 200, c, "put")
+q = K(g1, rv_length=32, rv_kind="Toy hauler")
+ok(not q["rules"] and any("28 ft" in x for x in q["notes"]), "tell staff only")
+post(f"/api/t/site_rules/{r1}", dict(show_guests=False), 200, c, "put")
+s = next(x for x in pub.get("/api/availability?arrive=2027-03-09&depart=2027-03-11&length=20&kind=Motorhome&slides=None").json["sites"] if x["number"] == "136")
+ok(s["notes"] == [], "private reasons stay private")
 # ---- the made-up database: every lot has cameras, and removing samples leaves the rest alone
 import starter
 with db.write() as con:
-    for name in ("trailer_events", "tires", "work_orders", "moves", "payments", "reservations", "reservation_nights", "trailers", "contacts", "activities", "night_trades", "share_transfers", "shares", "storage_waitlist", "portal_pins", "accounts", "cameras"):
+    for name in ("site_rules", "grounds_jobs", "trailer_events", "tires", "work_orders", "moves", "payments", "reservations", "reservation_nights", "trailers", "contacts", "activities", "night_trades", "share_transfers", "shares", "storage_waitlist", "portal_pins", "accounts", "cameras"):
         con.execute(f"DELETE FROM {name}")
     db.set_setting(con, "camera_on", False)
     starter.sample(con)

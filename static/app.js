@@ -34,7 +34,7 @@ P.money = n => n == null ? '' : (n < 0 ? '−$' : '$') + Math.abs(n).toLocaleStr
 P.addDays = (s, n) => { const d = new Date(s + 'T12:00'); d.setDate(d.getDate() + n); return iso(d); };
 const iso = P.iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 P.days = (a, b) => Math.round((new Date(b + 'T12:00') - new Date(a + 'T12:00')) / 864e5);
-const TONE = { ok: 'Active Confirmed Done Recorded Open Live Good Placed Approved', info: 'Shareholder Storage Resort Scheduled Requested Offered Waiting New', warn: 'Pending|Waiting for owner OK|Waiting for parts|Worn|Soon|Draft|Reserved|Documents in|Out|Offline|Lost certificate|On the road|In the shop|Cracking', bad: 'Do not rent|Unsafe|Unsafe to tow|Closed|Closed for repair|Declined' };
+const TONE = { ok: 'Active Confirmed Done Recorded Open Live Good Placed Approved', info: 'Shareholder Storage Resort Scheduled Requested Offered Waiting New', warn: 'Pending|Waiting for owner OK|Waiting for parts|Worn|Soon|Draft|Reserved|Documents in|Out|Offline|Lost certificate|On the road|In the shop|Cracking', bad: 'Do not rent|Unsafe|Closed for repair|Unsafe to tow|Closed|Closed for repair|Declined' };
 P.pill = (v, tone) => { if (!v) return ''; if (!tone) for (const k in TONE) if (TONE[k].split(TONE[k].includes('|') ? '|' : ' ').includes(v)) tone = k; if (v === 'Checked in') tone = 'info'; return html`<span class="pill ${tone || ''}">${v}</span>`; };
 P.show = (f, r, plain) => {
   const v = r[f.name];
@@ -230,7 +230,7 @@ const changes = (t, d) => { try { d = JSON.parse(d); } catch (e) { return ''; } 
 async function boardPage(box, tn) {
   const t = T(tn); if (!t || !t.board) return put(box, html`<div class="card empty">That board isn't available.</div>`);
   const b = t.board, sf = t.fields.find(f => f.name === b.field), rows = (await P.api('/api/t/' + tn)).rows, F = n => t.fields.find(f => f.name === n);
-  const cut = P.addDays(P.me.today, -14), last = sf.options.filter(o => ['Done', 'Cancelled', 'Declined', 'Recorded'].includes(o));
+  const cut = P.addDays(P.me.today, -14), last = sf.options.filter(o => ['Done', 'Cancelled', 'Declined', 'Recorded', 'Site rule added'].includes(o));
   const live = b.hide_old ? rows.filter(r => !last.includes(r[b.field]) || (r[b.hide_old] || '') >= cut) : rows;
   put(box, html`<div class="head"><h1>${t.plural}</h1>${t.can_write ? html`<button class="btn go" data-do="new" data-t="${tn}">New ${t.label.toLowerCase()}</button>` : ''}<a class="btn" href="#/t/${tn}">List</a></div>
     <div class="bar"><input type="search" id="q" placeholder="Filter cards" aria-label="Filter cards"></div><div class="board"></div>`);

@@ -142,7 +142,7 @@ MODULE = dict(
             F("account_id", "Owner", "ref", ref="accounts", required=True, list=True),
             F("kind", "Type", "select", options=["Travel trailer", "Fifth wheel", "Toy hauler", "Motorhome", "Tent trailer", "Boat trailer", "Other"], default="Travel trailer", list=True),
             F("year", "Year", "int", list=True), F("make", "Make", required=True, list=True), F("model", "Model", list=True),
-            F("length", "Length (ft)", "num", list=True), F("color", "Color"), F("vin", "VIN"),
+            F("length", "Length (ft)", "num", list=True), F("slides", "Slide-outs", "select", options=["None", "Driver side", "Passenger side", "Both sides"], help="As you sit in the driver's seat"), F("color", "Color"), F("vin", "VIN"),
             F("status", "Status", "select", options=["Active", "Left storage", "Sold"], default="Active", list=True),
             F("space_id", "Storage space", "ref", ref="spaces", list=True, section="Storage"),
             F("location", "Where it is now", "select", options=["Storage", "Resort", "Out", "Repair shop"], default="Out", list=True),

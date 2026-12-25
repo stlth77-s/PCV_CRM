@@ -50,9 +50,11 @@ def register(bp):
     def quote():
         j = request.json
         with db.read() as con:
-            rv = db.val(con, "SELECT length FROM trailers WHERE id=?", (j.get("trailer_id"),)) if j.get("trailer_id") else 0
+            rv = db.one(con, "SELECT length, kind, slides FROM trailers WHERE id=?", (j.get("trailer_id"),)) if j.get("trailer_id") else None
+            rv = rv or dict(length=0, kind=None, slides=None)
             return jsonify(rules.quote(con, j.get("account_id"), j.get("site_id"), j.get("arrive"), j.get("depart"), bool(j.get("use_free")),
-                                       float(j.get("rv_length") or rv or 0), int(j.get("id") or 0)))
+                                       float(j.get("rv_length") or rv["length"] or 0), int(j.get("id") or 0),
+                                       rv=dict(kind=rv["kind"] or j.get("rv_kind"), slides=rv["slides"] or j.get("rv_slides"))))
 
     @bp.get("/api/open-sites")
     @staff_only
@@ -60,7 +62,9 @@ def register(bp):
         a, b = rules.parse(request.args.get("arrive"), request.args.get("depart"))
         ln, rid = request.args.get("length", 0, float), request.args.get("id", 0, int)
         with db.read() as con:
-            return jsonify(rows=free_sites(con, a, b, ln, rid, staff=True))
+            from modules.grounds.module import screen_sites
+            rs = screen_sites(con, free_sites(con, a, b, ln, rid, staff=True), dict(kind=request.args.get("kind"), slides=request.args.get("slides"), length=ln), False)
+            return jsonify(rows=[s for s in rs if not s["broken"] or is_manager()])
 
     @bp.post("/api/reservations")
     @bp.put("/api/reservations/<int:rid>")
@@ -164,7 +168,7 @@ MODULE = dict(
             F("status", "Status", "select", options=ST, readonly=True, list=True),
             F("source", "Booked by", "select", options=["Front desk", "Online"], readonly=True),
             F("free_prime", "Free prime nights", "int", readonly=True), F("free_nonprime", "Free non-prime nights", "int", readonly=True),
-            F("trailer_id", "RV on file", "ref", ref="trailers", readonly=True), F("rv_desc", "RV"), F("rv_length", "RV length (ft)", "num", readonly=True),
+            F("trailer_id", "RV on file", "ref", ref="trailers", readonly=True), F("rv_kind", "RV type", readonly=True), F("rv_slides", "Slide-outs", readonly=True), F("rv_desc", "RV"), F("rv_length", "RV length (ft)", "num", readonly=True),
             F("guests", "Guests", "int", readonly=True), F("pets", "Pets", "int"),
             F("subtotal", "Site charges", "money", readonly=True), F("tax", "Taxes", "money", readonly=True), F("fees", "Fees", "money", readonly=True),
             F("total", "Total", "money", readonly=True, list=True),

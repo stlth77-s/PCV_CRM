@@ -37,6 +37,8 @@ def register(bp):
                     WHERE m.date=? AND m.status<>'Cancelled' ORDER BY m.time""", (iso,))
                 out["storage"] = dict(spaces=db.val(con, "SELECT COUNT(*) FROM spaces WHERE status='Open'"), taken=db.val(con, "SELECT COUNT(*) FROM trailers WHERE space_id IS NOT NULL"),
                                       waiting=db.val(con, "SELECT COUNT(*) FROM storage_waitlist WHERE status='Waiting'"))
+            if "grounds" not in g.disabled:
+                out["grounds"] = db.one(con, "SELECT COUNT(*) n, IFNULL(SUM(priority='Unsafe'),0) unsafe FROM grounds_jobs WHERE status NOT IN ('Done','Cancelled','Site rule added')")
             if "care" not in g.disabled:
                 from modules.care.module import overview
                 ov = overview(con, True, "activity" not in g.disabled)

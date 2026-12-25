@@ -9,6 +9,7 @@ from core import db
 from core.auth import check_login
 from core.registry import Problem
 from modules.calendar.module import night_info, published
+from modules.grounds.module import RV_TYPES, SLIDES
 from modules.reservations import rules
 from modules.reservations.module import free_sites
 from modules.shareholders.module import balances, benefit_year
@@ -63,7 +64,7 @@ def me(con, m):
     if "storage" not in g.disabled:
         from modules.care.module import overview
         ids = {r["id"] for r in db.rows(con, "SELECT id FROM trailers WHERE account_id=?", (m["id"],))}
-        keep = ("id", "rv", "length", "plate", "location", "lot", "space", "reg", "reg_expires", "tires", "tire_age", "open_work", "last_moved", "paid_through")
+        keep = ("id", "rv", "length", "kind", "slides", "plate", "location", "lot", "space", "reg", "reg_expires", "tires", "tire_age", "open_work", "last_moved", "paid_through")
         rvs = [{k: x[k] for k in keep} for x in overview(con) if x["id"] in ids]
     return dict(name=m["name"], account_no=m["account_no"], balances=[balances(con, m["id"], y), balances(con, m["id"], y + 1)], reservations=res, rvs=rvs)
 
@@ -98,7 +99,9 @@ def availability():
     with db.read() as con:
         m = member(con)
         q = rules.quote(con, m["id"] if m else None, None, str(a), str(b), free and bool(m), ln, online=True)
-        sites = [] if q["stop"] or q["rules"] else free_sites(con, a, b, ln)
+        from modules.grounds.module import screen_sites
+        rv = dict(kind=request.args.get("kind"), slides=request.args.get("slides"), length=ln)
+        sites = [] if q["stop"] or q["rules"] else [s for s in screen_sites(con, free_sites(con, a, b, ln), rv, True) if not s.pop("broken")]
         for s in sites:
             s.pop("max_stay")
         q.pop("balances")
@@ -132,7 +135,8 @@ def book():
         if db.val(con, "SELECT COUNT(*) FROM reservations WHERE account_id=? AND status='Pending'", (acct,)) >= 3:
             raise Problem("You already have three unpaid requests. Please call the office.")
         data = dict(account_id=acct, site_id=j.get("site_id"), arrive=j.get("arrive"), depart=j.get("depart"), use_free=bool(j.get("free")) and bool(m), trailer_id=rv,
-                    rv_length=j.get("rv_length"), rv_desc=str(j.get("rv_desc") or "")[:120], guests=j.get("guests"), pets=j.get("pets"),
+                    rv_length=j.get("rv_length"), rv_kind=j.get("rv_kind") if j.get("rv_kind") in RV_TYPES else None,
+                    rv_slides=j.get("rv_slides") if j.get("rv_slides") in SLIDES else None, rv_desc=str(j.get("rv_desc") or "")[:120], guests=j.get("guests"), pets=j.get("pets"),
                     notes=str(j.get("notes") or "")[:1000], deliver=bool(j.get("deliver")) and bool(rv))
         try:
             float(data["rv_length"] or 0), int(data["guests"] or 1), int(data["pets"] or 0)
@@ -140,6 +144,8 @@ def book():
             raise Problem("RV length, guests and pets need to be numbers.")
         if not rv and not float(data["rv_length"] or 0) > 0:
             raise Problem("Please enter your RV's length.")
+        if not rv and not (data["rv_kind"] and data["rv_slides"]):
+            raise Problem("Please pick your RV's type and slide-outs, so we can be sure the site fits.")
         rid, q = rules.book(con, data, "online", online=True, status="Pending")
         if q["total"] == 0:
             db.update(con, "reservations", rid, {"status": "Confirmed"})
