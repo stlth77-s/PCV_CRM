@@ -17,6 +17,8 @@ The first screen asks you to make the administrator login. Tick the sample-data 
 | `http://<computer>:8790` | Staff. Keep this on the office network. |
 | `http://<computer>:8791` | Guests and shareholders. The only one to put on the internet. |
 
+**Forgot the user name or password?** On Windows, double-click `reset-login.bat` in the CRM folder. On TrueNAS, open the app's Shell and run `python /app/reset_login.py`. It lists the user names and sets a new password without touching anything else.
+
 ## Before going live: confirm these
 
 Everything here is changed on screen under **Settings and rules**, **Rates**, **Sites** or **Prime calendar**.

@@ -1,5 +1,10 @@
 # What's new
 
+## 1.10
+
+- Forgot your sign-in? Run reset-login.bat (Windows) or reset_login.py (TrueNAS) on the computer the CRM is installed on. It lists the user names and sets a new password.
+- The sign-in page has a "Can't sign in?" note with those steps.
+
 ## 1.9
 
 - New kind of site rule: Shortest RV, so a short trailer can't take a long site.
